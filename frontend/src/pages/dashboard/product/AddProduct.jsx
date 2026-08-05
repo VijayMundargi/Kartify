@@ -4,6 +4,10 @@ import API from "../../../api/axios";
 import Navbar from "../../../components/navbar/Navbar";
  import { ToastContainer, toast } from 'react-toastify';
 
+/**
+ * Render the admin form for creating a new product.
+ * @returns {JSX.Element} The product creation form.
+ */
 function AddProduct() {
   const navigate = useNavigate();
 

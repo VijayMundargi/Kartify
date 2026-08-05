@@ -1,6 +1,11 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 
+/**
+ * Displays a product card with image, pricing, stock status, and role-based actions.
+ * @param {Object} product - The product to display.
+ * @return {JSX.Element} The rendered card.
+ */
 function Card({ product }) {
   const navigate = useNavigate();
 

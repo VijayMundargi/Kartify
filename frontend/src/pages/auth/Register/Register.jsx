@@ -8,6 +8,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
 
+/**
+ * Renders the account registration form.
+ * @returns {JSX.Element} The registration page content.
+ */
 function Register() {
     const navigate = useNavigate();
 

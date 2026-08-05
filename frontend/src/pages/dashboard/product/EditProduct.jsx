@@ -4,6 +4,9 @@ import API from "../../../api/axios";
 import Navbar from "../../../components/navbar/Navbar";
  import { ToastContainer, toast } from 'react-toastify';
 
+/**
+ * Renders the product edit page and submits product updates.
+ */
 function EditProduct() {
   const { id } = useParams();
   const navigate = useNavigate();

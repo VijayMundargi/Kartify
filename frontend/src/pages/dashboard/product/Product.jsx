@@ -4,6 +4,10 @@ import API from "../../../api/axios";
 import Navbar from "../../../components/navbar/Navbar";
  import { ToastContainer, toast } from 'react-toastify';
 
+/**
+ * Renders the admin product management page.
+ * @return {JSX.Element} The product management interface.
+ */
 function Product() {
   const [products, setProducts] = useState([]);
 

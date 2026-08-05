@@ -6,6 +6,10 @@ import "../auth/styles/Auth.css";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Renders the sign-in form.
+ * @returns {JSX.Element} The login page content.
+ */
 function Login() {
     const navigate = useNavigate();
 

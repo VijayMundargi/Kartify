@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+/**
+ * Renders the site navigation bar with role-based links and product search.
+ * @param {Function} [onSearch] - Called with the current search text after the user stops typing.
+ * @return {JSX.Element} The navigation bar.
+ */
 function Navbar({ onSearch }) {
   const navigate = useNavigate();
 
