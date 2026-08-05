@@ -7,7 +7,7 @@ import redisClient from "../config/redis.config.js";
 import jwt from "jsonwebtoken"
 
 export const registerUser = asyncHandler(async(req,res,next)=> {
-    const {name,email,password,role} = req.body;
+    const {name,email,password,role, addresses=[]} = req.body;
     if(!name || !email || !password || !role ){
         throw new ApiError(400,"Please fill all the fields");
     }
@@ -23,13 +23,14 @@ export const registerUser = asyncHandler(async(req,res,next)=> {
         name,
         email,
         password:hashPassword,
+        addresses,
         role
     })
 
     const token = generateToken(user._id);
     user.password = undefined
     res.status(200).json({
-        sucess: true,
+        success : true,
         message: "user registred succesffuly!!",
         user,
         token,
@@ -61,7 +62,7 @@ export const loginUser = asyncHandler(async(req,res)=>{
    const token = generateToken(user._id);
 
    res.status(201).json({
-    sucess: true,
+    success : true,
     message: "Login sucesffuly!",
     token,
     user,
@@ -83,7 +84,7 @@ export const logoutUser = asyncHandler(async (req, res) => {
     });
 
     return res.status(200).json({
-        success: true,
+        success : true,
         message: "Logout Successfully",
     });
 });
@@ -91,7 +92,7 @@ export const logoutUser = asyncHandler(async (req, res) => {
 
 export const getMyProfile = asyncHandler(async(req,res)=>{
     return res.status(200).json({
-        success: true,
+        success : true,
         message:"Profile featched sucessfully",
         user:req.user,
         

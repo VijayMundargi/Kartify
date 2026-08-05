@@ -6,15 +6,15 @@ const redisClient = createClient({
 });
 
 redisClient.on("connect", () => {
-  console.log("✅ Redis Connected");
+  console.log(" Redis Connected");
 });
 
 redisClient.on("ready", () => {
-  console.log("🚀 Redis Ready");
+  console.log(" Redis Ready");
 });
 
 redisClient.on("error", (err) => {
-  console.error("❌ Redis Error:", err);
+  console.error(" Redis Error:", err);
 });
 
 await redisClient.connect();

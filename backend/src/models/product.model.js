@@ -17,17 +17,15 @@ const productSchema = new mongoose.Schema(
     sku: {
       type: String,
       required: [true, "SKU is required"],
-      unique: true,
       uppercase: true,
       trim: true,
     },
 
     category: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Category",
-      required: [true, "Category is required"],
-      index: true,
-    },
+    type: String,
+    required: true,
+    trim: true,
+},
 
     price: {
       type: Number,
@@ -49,10 +47,17 @@ const productSchema = new mongoose.Schema(
     },
 
     images: [
-      {
-        type: String,
-      },
-    ],
+  {
+    public_id: {
+      type: String,
+      required: true,
+    },
+    url: {
+      type: String,
+      required: true,
+    },
+  },
+],
 
     ratingAvg: {
       type: Number,
