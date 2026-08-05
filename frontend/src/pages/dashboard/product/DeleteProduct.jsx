@@ -3,6 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import API from "../../../api/axios";
 import Navbar from "../../../components/navbar/Navbar";
  import { ToastContainer, toast } from 'react-toastify';
+/**
+ * Displays a product's details and lets an admin delete it.
+ * @return {JSX.Element} The delete product page.
+ */
 function DeleteProduct() {
   const { id } = useParams();
   const navigate = useNavigate();

@@ -18,6 +18,10 @@ import Customer from "./pages/dashboard/customer/Customer";
 import Categories from "./pages/dashboard/categories/Categories";
 import AddProduct from "./pages/dashboard/product/AddProduct";
 
+/**
+ * Renders the application's administrative, customer, and authentication routes.
+ * @returns {JSX.Element} The configured route tree.
+ */
 function App() {
   return (
     <Routes>

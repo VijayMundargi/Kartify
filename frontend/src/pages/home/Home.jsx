@@ -3,6 +3,10 @@ import API from "../../api/axios.js";
 import Card from "../../components/Card/Card.jsx";
 import Navbar from "../../components/navbar/Navbar.jsx";
 
+/**
+ * Renders the home page product list.
+ * @returns {JSX.Element} The home page content.
+ */
 function Home() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
