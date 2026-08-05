@@ -60,59 +60,57 @@ function Register() {
         return Object.keys(next).length === 0;
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setFormError("");
+const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFormError("");
 
-        if (!validate()) return;
+    if (!validate()) return;
 
-        try {
-            setLoading(true);
+    try {
+        setLoading(true);
 
-            const { data } = await API.post("/auth/register", {
-                name: formData.name.trim(),
-                email: formData.email.trim().toLowerCase(),
-                password: formData.password,
-                role: formData.role,
-            });
+        const { data } = await API.post("/auth/register", {
+            name: formData.name.trim(),
+            email: formData.email.trim().toLowerCase(),
+            password: formData.password,
+            role: formData.role,
+        });
 
-            // Prefer the backend setting an httpOnly cookie for the session.
-            // Falling back to localStorage only if a token is returned in the body.
-            if (data?.token) {
-                localStorage.setItem("token", data.token);
-            }
+        // Save token
+        localStorage.setItem("token", data.token);
 
-            navigate("/home");
-        } catch (error) {
-            // Show only a safe, generic message — never surface raw backend/network errors
-            const message =
-                error.response?.status === 409
-                    ? "An account with this email already exists."
-                    : error.response?.data?.message ||
-                      "Something went wrong. Please try again.";
-            setFormError(message);
-        } finally {
-            setLoading(false);
+        // Save user
+        localStorage.setItem("user", JSON.stringify(data.user));
+
+        // Redirect based on role
+        if (data.user.role === "admin") {
+            navigate("/admin/dashboard", { replace: true });
+        } else {
+            navigate("/", { replace: true });
         }
-    };
 
+    } catch (error) {
+        const message =
+            error.response?.status === 409
+                ? "An account with this email already exists."
+                : error.response?.data?.message ||
+                  "Something went wrong. Please try again.";
+
+        setFormError(message);
+    } finally {
+        setLoading(false);
+    }
+};
     return (
         <div className="auth-card">
             <h2>Create Your Account</h2>
             <p>Join us today! Create your account to get started.</p>
 
-            <div className="auth-social">
-                <button type="button" className="auth-social-btn">
-                    Google <FaGooglePlusG />
-                </button>
-                <button type="button" className="auth-social-btn">
-                    Facebook <FaFacebook />
-                </button>
-            </div>
+           
 
             <div className="auth-divider">
                 <hr />
-                <span>or</span>
+                <span>Create Account</span>
                 <hr />
             </div>
 
