@@ -1,6 +1,6 @@
-import app from "./app.js";
-import { ENV } from "./config/env.config.js";
-import { connectDb } from "./db/database.js";
+import app from "./src/app.js";
+import { ENV } from "./src/config/env.config.js";
+import { connectDb } from "./src/db/database.js";
 
 const PORT = ENV.PORT;
 

@@ -1,5 +1,5 @@
 import express, { urlencoded } from 'express'
-import {errorHandler} from './middlewares/error.middleware.js';
+import errorMiddleware from './middlewares/error.middleware.js';
 import authRoute from './routes/auth.route.js';
 import cors from "cors"
 const app = express();
@@ -16,8 +16,11 @@ app.use(cors(corsOptions))
 app.use(express.json())
 app.use(express.urlencoded({extended: true}))
 
-app.use(errorHandler);
+app.use(errorMiddleware);
 
 app.use("/api/auth/",authRoute)
+
+import productRoute from "./routes/product.route.js"
+app.use("/api/product",productRoute)
 
 export default app;
