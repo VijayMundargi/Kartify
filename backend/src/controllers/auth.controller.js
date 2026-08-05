@@ -72,20 +72,30 @@ export const loginUser = asyncHandler(async(req,res)=>{
 
 
 export const logoutUser = asyncHandler(async (req, res) => {
+    // 1. Get token from req.token or Authorization header
+    const token = req.token || req.headers.authorization?.split(" ")[1];
 
-    const token = req.token;
+    if (!token) {
+        throw new ApiError(400, "Token is required for logout");
+    }
 
+    // 2. Decode safely
     const decoded = jwt.decode(token);
 
-    const expiresIn = decoded.exp - Math.floor(Date.now() / 1000);
+    if (decoded && decoded.exp) {
+        const expiresIn = decoded.exp - Math.floor(Date.now() / 1000);
 
-    await redisClient.set(token, "blacklisted", {
-        EX: expiresIn,
-    });
+        // Blacklist in Redis until token natural expiration
+        if (expiresIn > 0) {
+            await redisClient.set(`blacklist_${token}`, "true", {
+                EX: expiresIn,
+            });
+        }
+    }
 
     return res.status(200).json({
-        success : true,
-        message: "Logout Successfully",
+        success: true,
+        message: "Logged out successfully",
     });
 });
 

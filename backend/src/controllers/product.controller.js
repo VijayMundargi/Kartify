@@ -2,7 +2,9 @@ import asyncHandler from "../utils/asyncHandler.js";
 import Product from "../models/product.model.js";
 import ApiError from "../utils/ApiError.js";
 import cloudinary from "../config/cloudinary.config.js";
-import logger from "../utils/logger.js"
+import logger from "../utils/logger.js";
+
+
 
 export const createProduct = asyncHandler(async (req, res) => {
     const {
@@ -14,27 +16,23 @@ export const createProduct = asyncHandler(async (req, res) => {
         stock,
     } = req.body;
 
-   
     if (!name || !description || !sku || !category || !price || !stock) {
+        logger.warn("Required fields are missing");
         throw new ApiError(400, "Please fill all the fields");
-        logger.warn("Please fill all the fileds")
     }
 
-    const existingProduct = await Product.findOne({ sku })
-    if(existingProduct){
-        logger.warn("Product alredy exists")
+    const existingProduct = await Product.findOne({ sku });
+
+    if (existingProduct) {
+        logger.warn(`Duplicate SKU : ${sku}`);
         throw new ApiError(409, "Product already exists");
-      
     }
 
-    
     if (!req.file) {
-        logger.warn("Please uplad a image")
+        logger.warn("Product image missing");
         throw new ApiError(400, "Please upload a product image");
-        
     }
 
-    
     const result = await cloudinary.uploader.upload(
         `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}`,
         {
@@ -42,7 +40,6 @@ export const createProduct = asyncHandler(async (req, res) => {
         }
     );
 
-   
     const product = await Product.create({
         name,
         description,
@@ -56,9 +53,10 @@ export const createProduct = asyncHandler(async (req, res) => {
                 url: result.secure_url,
             },
         ],
+        createdBy: req.user._id,
     });
 
-    logger.info("Product created sucessfully!")
+    logger.info(`Product created : ${product.name}`);
 
     res.status(201).json({
         success: true,
@@ -69,29 +67,68 @@ export const createProduct = asyncHandler(async (req, res) => {
 
 
 
+
+export const viewAllProducts = asyncHandler(async (req, res) => {
+
+    const { search } = req.query;
+
+    let query = {};
+
+    if (search) {
+        query.name = {
+            $regex: search,
+            $options: "i",
+        };
+    }
+
+    const products = await Product.find(query);
+
+    res.status(200).json({
+        success: true,
+        message: "Products fetched successfully",
+        product: products,
+    });
+
+});
+
+
+// ADMIN - OWN PRODUCTS
+
+
 export const viewProduct = asyncHandler(async (req, res) => {
-    const product = await Product.find()
-    return res.status(200).json({
-        success :true,
-        "message":"Product fetced sucessfully!",
-        product,
-    })
+
+    
+
+    const products = await Product.find({
+        createdBy: req.user._id,
+    });
+
+   
+
+    res.status(200).json({
+        success: true,
+        product: products,
+    });
 });
 
 
 
 export const viewSingleProduct = asyncHandler(async (req, res) => {
-    const { id } = req.params
-    const product = await Product.findById(id);
-    if(!product){
-        throw new ApiError(404,"Product not found")
+
+    const product = await Product.findById(req.params.id);
+
+    if (!product) {
+        throw new ApiError(404, "Product not found");
     }
-    return res.status(200).json({
+
+    res.status(200).json({
         success: true,
-        message: "Product fetuced suceffully",
-        product
-    })
+        message: "Product fetched successfully",
+        product,
+    });
+
 });
+
 
 
 
@@ -109,7 +146,10 @@ export const updateProduct = asyncHandler(async (req, res) => {
         stock,
     } = req.body;
 
-    const product = await Product.findById(id);
+    const product = await Product.findOne({
+        _id: id,
+        createdBy: req.user._id,
+    });
 
     if (!product) {
         throw new ApiError(404, "Product not found");
@@ -136,7 +176,6 @@ export const updateProduct = asyncHandler(async (req, res) => {
     if (req.file) {
 
         if (product.images.length > 0) {
-
             await cloudinary.uploader.destroy(
                 product.images[0].public_id
             );
@@ -159,32 +198,44 @@ export const updateProduct = asyncHandler(async (req, res) => {
 
     await product.save();
 
-    return res.status(200).json({
+    logger.info(`Product updated : ${product.name}`);
+
+    res.status(200).json({
         success: true,
-        message: "Product updated successfully!",
+        message: "Product updated successfully",
         product,
     });
-    
+
 });
 
+
+
+
 export const deleteSingleProduct = asyncHandler(async (req, res) => {
-   
-    const product = await Product.findById(req.params.id)
-    if(!product){
+
+    const product = await Product.findOne({
+        _id: req.params.id,
+        createdBy: req.user._id,
+    });
+
+    if (!product) {
         logger.warn("Product not found");
-        throw new ApiError(404, "Product not found")   
-    }
-    if(product.images > 0){
-        await cloudinary.uploader.destroy(
-            product.images[0].public_id
-        )
+        throw new ApiError(404, "Product not found");
     }
 
-    await Product.findByIdAndDelete(req.params.id);
-    
-    logger.info("Product deleted succesfully");
-    res.status(201).json({
+    if (product.images.length > 0) {
+        await cloudinary.uploader.destroy(
+            product.images[0].public_id
+        );
+    }
+
+    await product.deleteOne();
+
+    logger.info(`Product deleted : ${product.name}`);
+
+    res.status(200).json({
         success: true,
-        message:"Product deleted successfully"
-    })
+        message: "Product deleted successfully",
+    });
+
 });

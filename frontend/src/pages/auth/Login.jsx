@@ -45,63 +45,58 @@ function Login() {
         return Object.keys(next).length === 0;
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setFormError("");
+const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFormError("");
 
-        if (!validate()) return;
+    if (!validate()) return;
 
-        try {
-            setLoading(true);
+    try {
+        setLoading(true);
 
-            const response = await API.post("/auth/login", {
-                email: formData.email.trim().toLowerCase(),
-                password: formData.password,
-            });
+        const { data } = await API.post("/auth/login", {
+            email: formData.email.trim().toLowerCase(),
+            password: formData.password,
+        });
 
-            const { token } = response.data;
-
-            if (!token) {
-                setFormError("Login failed. Please try again.");
-                return;
-            }
-
-            // Note: localStorage is vulnerable to XSS token theft. If possible,
-            // have the backend set the token as an httpOnly, Secure, SameSite
-            // cookie instead and drop this localStorage call entirely.
-            localStorage.setItem("token", token);
-
-            navigate("/home");
-        } catch (error) {
-            // Generic message — don't leak whether the email exists or reveal
-            // backend internals to the client
-            setFormError(
-                error.response?.status === 401
-                    ? "Invalid email or password."
-                    : "Login failed. Please try again."
-            );
-        } finally {
-            setLoading(false);
+        if (!data.token) {
+            setFormError("Login failed.");
+            return;
         }
-    };
+
+        // Save token
+        localStorage.setItem("token", data.token);
+
+        // Save user
+        localStorage.setItem("user", JSON.stringify(data.user));
+
+        // Redirect based on role
+        if (data.user.role === "admin") {
+            navigate("/admin/dashboard", { replace: true });
+        } else {
+            navigate("/", { replace: true });
+        }
+
+    } catch (error) {
+        setFormError(
+            error.response?.data?.message ||
+            "Login failed."
+        );
+    } finally {
+        setLoading(false);
+    }
+};
 
     return (
         <div className="auth-card">
             <h2>Sign in to My Application</h2>
             <p>Welcome back! Please sign in to continue.</p>
 
-            <div className="auth-social">
-                <button type="button" className="auth-social-btn">
-                    Google <FaGooglePlusG />
-                </button>
-                <button type="button" className="auth-social-btn">
-                    Facebook <FaFacebook />
-                </button>
-            </div>
+           
 
             <div className="auth-divider">
                 <hr />
-                <span>or</span>
+                <span>Login</span>
                 <hr />
             </div>
 
@@ -172,7 +167,7 @@ function Login() {
 
             <div className="auth-footer">
                 <p>
-                    Don't have an account? <Link to="/">Sign Up</Link>
+                    Don't have an account? <Link to="/register">Sign Up</Link>
                 </p>
             </div>
         </div>

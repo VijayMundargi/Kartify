@@ -38,7 +38,11 @@ const productSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
-
+    createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+},
     stock: {
       type: Number,
       required: true,
