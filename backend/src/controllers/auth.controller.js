@@ -109,4 +109,64 @@ export const getMyProfile = asyncHandler(async(req,res)=>{
     })
 })
 
+
+export const deleteAddress = asyncHandler(async (req, res, next) => {
+  const { addressId } = req.params;
+
+  const user = await userModel.findById(req.user.id);
+
+  if (!user) {
+    return next(new ApiError(404, "User not found"));
+  }
+
+  const address = user.addresses.id(addressId);
+
+  if (!address) {
+    return next(new ApiError(404, "Address not found"));
+  }
+
+  address.deleteOne();
+
+  await user.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Address deleted successfully",
+  });
+});
+
+export const updateAddress = asyncHandler(async (req, res, next) => {
+  const { addressId } = req.params;
+
+  const user = await userModel.findById(req.user.id);
+
+  if (!user) {
+    return next(new ApiError(404, "User not found"));
+  }
+
+  const address = user.addresses.id(addressId);
+
+  if (!address) {
+    return next(new ApiError(404, "Address not found"));
+  }
+
+  address.fullName = req.body.fullName;
+  address.phone = req.body.phone;
+  address.addressLine1 = req.body.addressLine1;
+  address.addressLine2 = req.body.addressLine2 || "";
+  address.city = req.body.city;
+  address.state = req.body.state;
+  address.postalCode = req.body.postalCode;
+  address.country = req.body.country || "India";
+  address.isDefault = req.body.isDefault ?? false;
+
+  await user.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Address updated successfully",
+    addresses: user.addresses,
+  });
+});;
+
 export const resetPassword = asyncHandler(async(req,res)=>{})

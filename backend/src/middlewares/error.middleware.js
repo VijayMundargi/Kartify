@@ -1,27 +1,11 @@
-const errorMiddleware = (err, req, res, next) => {
+const errorHandler = (err, req, res, next) => {
+    const statusCode = err.statusCode || 500;
+    const message = err.message || "Internal Server Error";
 
-    // Duplicate key
-    if (err.code === 11000) {
-        const field = Object.keys(err.keyPattern)[0];
-
-        logger.warn({
-            message: `${field} already exists`,
-            field,
-            value: err.keyValue[field],
-        });
-
-        return res.status(409).json({
-            success: false,
-            message: `${field.toUpperCase()} already exists`,
-        });
-    }
-
-    logger.error(err);
-
-    res.status(err.statusCode || 500).json({
+    res.status(statusCode).json({
         success: false,
-        message: err.message || "Internal Server Error",
+        message,
     });
 };
 
-export default errorMiddleware;
+export default errorHandler;

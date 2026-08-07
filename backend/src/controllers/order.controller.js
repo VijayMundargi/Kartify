@@ -1,0 +1,196 @@
+import asyncHandler from "../utils/asyncHandler.js";
+import ApiError from "../utils/ApiError.js";
+
+import Order from "../models/order.model.js";
+import Cart from "../models/cart.model.js";
+import Product from "../models/product.model.js";
+import User from "../models/user.model.js";
+
+export const createOrder = asyncHandler(async (req, res, next) => {
+  const { shippingAddress, paymentMethod } = req.body;
+
+  if (!shippingAddress) {
+    return next(new ApiError(400, "Shipping address is required"));
+  }
+
+  const user = await User.findById(req.user.id);
+
+  if (!user) {
+    return next(new ApiError(404, "User not found"));
+  }
+
+  const cart = await Cart.findOne({
+    user: req.user.id,
+  }).populate("items.product");
+
+  if (!cart || cart.items.length === 0) {
+    return next(new ApiError(400, "Cart is empty"));
+  }
+
+  let subtotal = 0;
+
+  const orderItems = [];
+
+  for (const item of cart.items) {
+    const product = item.product;
+
+    if (!product) {
+      return next(new ApiError(404, "Product not found"));
+    }
+
+    if (product.stock < item.quantity) {
+      return next(
+        new ApiError(
+          400,
+          `${product.name} has only ${product.stock} items remaining`
+        )
+      );
+    }
+
+    subtotal += product.price * item.quantity;
+
+    orderItems.push({
+      product: product._id,
+      quantity: item.quantity,
+      price: product.price,
+    });
+
+    product.stock -= item.quantity;
+
+    await product.save();
+  }
+
+  const order = await Order.create({
+    user: req.user.id,
+    items: orderItems,
+    shippingAddress,
+    paymentMethod,
+    subtotal,
+    shippingCharge: 0,
+    totalAmount: subtotal,
+  });
+
+  const addressExists = user.addresses.some(
+    (address) =>
+      address.addressLine1 === shippingAddress.addressLine1 &&
+      address.postalCode === shippingAddress.postalCode
+  );
+
+  if (!addressExists) {
+    user.addresses.push({
+      ...shippingAddress,
+      isDefault: user.addresses.length === 0,
+    });
+
+    await user.save();
+  }
+
+  cart.items = [];
+
+  await cart.save();
+
+  const populatedOrder = await Order.findById(order._id)
+    .populate("user", "name email")
+    .populate("items.product", "name price images");
+
+  res.status(201).json({
+    success: true,
+    message: "Order placed successfully",
+    order: populatedOrder,
+  });
+});
+
+
+export const getAllOrders = asyncHandler(async (req, res) => {
+
+  const orders = await Order.find()
+    .populate("user", "name email")
+    .populate("items.product", "name");
+
+  res.status(200).json({
+    success: true,
+    orders,
+  });
+
+});
+
+export const updateOrderStatus = asyncHandler(async (req, res, next) => {
+
+  const { orderStatus } = req.body;
+
+  const order = await Order.findById(req.params.id);
+
+  if (!order) {
+    return next(new ApiError(404, "Order not found"));
+  }
+
+  order.orderStatus = orderStatus;
+
+  await order.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Order updated successfully",
+    order,
+  });
+
+});
+
+
+export const getMyOrders = asyncHandler(async (req, res) => {
+  const orders = await Order.find({
+    user: req.user.id,
+  })
+    .populate("items.product", "name price images")
+    .sort({
+      createdAt: -1,
+    });
+
+  res.status(200).json({
+    success: true,
+    orders,
+  });
+});
+
+
+export const cancelOrder = asyncHandler(async (req, res, next) => {
+  const order = await Order.findById(req.params.id).populate("items.product");
+
+  if (!order) {
+    return next(new ApiError(404, "Order not found"));
+  }
+
+  // User can cancel only his own order
+  if (order.user.toString() !== req.user.id) {
+    return next(new ApiError(403, "Unauthorized"));
+  }
+
+  if (
+    order.orderStatus !== "Pending" &&
+    order.orderStatus !== "Confirmed"
+  ) {
+    return next(
+      new ApiError(
+        400,
+        "This order can no longer be cancelled"
+      )
+    );
+  }
+
+  // Restore stock
+  for (const item of order.items) {
+    item.product.stock += item.quantity;
+    await item.product.save();
+  }
+
+  order.orderStatus = "Cancelled";
+
+  await order.save();
+
+  res.status(200).json({
+    success: true,
+    message: "Order cancelled successfully",
+    order,
+  });
+});
+

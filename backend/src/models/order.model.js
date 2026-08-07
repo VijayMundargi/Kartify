@@ -1,92 +1,99 @@
 import mongoose from "mongoose";
 
-const addressSchema = new mongoose.Schema(
+const orderItemSchema = new mongoose.Schema(
   {
-    fullName: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-
-    phone: {
-      type: String,
+    product: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Product",
       required: true,
     },
 
-    addressLine1: {
-      type: String,
+    quantity: {
+      type: Number,
       required: true,
     },
 
-    addressLine2: {
-      type: String,
-      default: "",
-    },
-
-    city: {
-      type: String,
+    price: {
+      type: Number,
       required: true,
     },
+  },
+  { _id: false }
+);
 
-    state: {
-      type: String,
-      required: true,
-    },
+const shippingAddressSchema = new mongoose.Schema(
+  {
+    fullName: String,
 
-    postalCode: {
-      type: String,
-      required: true,
-    },
+    phone: String,
+
+    addressLine1: String,
+
+    addressLine2: String,
+
+    city: String,
+
+    state: String,
+
+    postalCode: String,
 
     country: {
       type: String,
       default: "India",
     },
-
-    isDefault: {
-      type: Boolean,
-      default: false,
-    },
   },
-  {
-    _id: false,
-  }
+  { _id: false }
 );
 
-const userSchema = new mongoose.Schema(
+const orderSchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: [true, "Name is required"],
-      trim: true,
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
     },
 
-    email: {
+    items: [orderItemSchema],
+
+    shippingAddress: shippingAddressSchema,
+
+    paymentMethod: {
       type: String,
-      required: [true, "Email is required"],
-      unique: true,
-      lowercase: true,
-      trim: true,
+      enum: ["COD", "UPI", "CARD"],
+      default: "COD",
     },
 
-    passwordHash: {
+    paymentStatus: {
       type: String,
-      required: [true, "Password is required"],
+      enum: ["Pending", "Paid", "Failed"],
+      default: "Pending",
     },
 
-    role: {
+    orderStatus: {
       type: String,
-      enum: ["customer", "admin", "superadmin"],
-      default: "customer",
+      enum: [
+        "Pending",
+        "Confirmed",
+        "Processing",
+        "Shipped",
+        "Delivered",
+        "Cancelled",
+      ],
+      default: "Pending",
     },
 
-    addresses: [addressSchema],
+    subtotal: Number,
+
+    shippingCharge: {
+      type: Number,
+      default: 0,
+    },
+
+    totalAmount: Number,
   },
   {
     timestamps: true,
   }
 );
 
-const User = mongoose.model("User", userSchema);
-
-export default User;
+export default mongoose.model("Order", orderSchema);
