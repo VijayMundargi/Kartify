@@ -17,6 +17,9 @@ import Order from "./pages/dashboard/order/Order";
 import Customer from "./pages/dashboard/customer/Customer";
 import Categories from "./pages/dashboard/categories/Categories";
 import AddProduct from "./pages/dashboard/product/AddProduct";
+import NotFound from "./pages/notfound/NotFound.jsx";
+import MyOrders from "./pages/home/myorders/Myorders.jsx";
+
 
 function App() {
   return (
@@ -61,6 +64,11 @@ function App() {
       <Route path="/login" element={<Login />} />
 
       <Route path="/register" element={<Register />} />
+
+
+      <Route path="*" element={<NotFound />}  />
+
+      <Route path="/my-orders" element={<MyOrders />} />
 
     </Routes>
   );

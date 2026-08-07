@@ -1,101 +1,151 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
+import API from "../../api/axios"; // Change path if needed
 
 function Card({ product }) {
   const navigate = useNavigate();
 
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [adding, setAdding] = useState(false);
+
   const user = JSON.parse(localStorage.getItem("user"));
+  const token = localStorage.getItem("token");
+
   const isAdmin = user?.role === "admin";
 
+  const stockStatus =
+    product.stock > 6
+      ? {
+          label: `In Stock (${product.stock})`,
+          className: "bg-emerald-50 text-emerald-700",
+        }
+      : product.stock >= 4
+      ? {
+          label: `Low Stock (${product.stock})`,
+          className: "bg-amber-50 text-amber-700",
+        }
+      : product.stock > 0
+      ? {
+          label: `Only ${product.stock} Left`,
+          className: "bg-red-50 text-red-700",
+        }
+      : {
+          label: "Out of Stock",
+          className: "bg-neutral-100 text-neutral-500",
+        };
+
+  const handleDelete = (e) => {
+    e.stopPropagation();
+
+    if (window.confirm(`Delete "${product.name}"?`)) {
+      navigate(`/admin/products/delete/${product._id}`);
+    }
+  };
+
+  const handleAddToCart = async () => {
+    if (!token) {
+      toast.error("Please login first");
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setAdding(true);
+
+      const { data } = await API.post("/cart/add", {
+        productId: product._id,
+        quantity: 1,
+      });
+
+      toast.success(data.message || "Added to Cart");
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message || "Failed to add to cart"
+      );
+    } finally {
+      setAdding(false);
+    }
+  };
+
   return (
-    <div className="card bg-base-100 shadow-lg hover:shadow-2xl transition-all duration-300">
+    <div className="group bg-white rounded-2xl border border-neutral-200 overflow-hidden hover:border-neutral-300 hover:shadow-lg transition duration-300">
 
-      {/* Product Image */}
-      <figure className="h-64 overflow-hidden">
+      {/* Image */}
+
+      <div className="relative aspect-square bg-neutral-100 overflow-hidden">
+
+        {!imgLoaded && (
+          <div className="absolute inset-0 animate-pulse bg-neutral-200" />
+        )}
+
         <img
-          src={
-            product.images?.[0]?.url ||
-            "https://via.placeholder.com/300x300?text=No+Image"
-          }
+          src={product.images?.[0]?.url || "/placeholder.png"}
           alt={product.name}
-          className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+          onLoad={() => setImgLoaded(true)}
+          className={`w-full h-full object-cover transition duration-500 group-hover:scale-105 ${
+            imgLoaded ? "opacity-100" : "opacity-0"
+          }`}
         />
-      </figure>
 
-      {/* Product Details */}
-      <div className="card-body">
+        <span
+          className={`absolute top-3 left-3 text-xs font-medium px-3 py-1 rounded-full ${stockStatus.className}`}
+        >
+          {stockStatus.label}
+        </span>
 
-        {/* Product Name */}
-        <h2 className="card-title text-lg font-bold">
+      </div>
+
+      {/* Details */}
+
+      <div className="p-4">
+
+        <h2 className="font-semibold text-lg text-neutral-900 truncate">
           {product.name}
         </h2>
 
-        {/* Description */}
-        <p className="text-gray-500 line-clamp-2">
+        <p className="text-sm text-neutral-500 mt-2 line-clamp-2 min-h-[40px]">
           {product.description}
         </p>
 
-        {/* Price & Stock */}
-        <div className="flex justify-between items-center mt-3">
+        <h3 className="mt-3 text-2xl font-bold text-neutral-900">
+          ₹{product.price}
+        </h3>
 
-          <span className="text-2xl font-bold text-primary">
-            ₹{product.price}
-          </span>
-
-          <span
-            className={`badge text-white ${
-              product.stock > 6
-                ? "badge-success"
-                : product.stock >= 4
-                ? "badge-warning"
-                : product.stock > 0
-                ? "badge-error"
-                : "badge-neutral"
-            }`}
-          >
-            {product.stock > 6
-              ? `In Stock (${product.stock})`
-              : product.stock >= 4
-              ? `Low Stock (${product.stock})`
-              : product.stock > 0
-              ? `Only ${product.stock} Left`
-              : "Out of Stock"}
-          </span>
-
-        </div>
-
-        {/* Buttons */}
-        <div className="card-actions justify-between mt-5">
+        <div className="flex gap-2 mt-5">
 
           {isAdmin ? (
             <>
               <button
-                className="btn btn-warning flex-1"
+                className="flex-1 btn btn-warning"
                 onClick={() =>
                   navigate(`/admin/products/edit/${product._id}`)
                 }
               >
-                 Edit
+                Edit
               </button>
 
               <button
-                className="btn btn-error flex-1"
-                onClick={() =>
-                  navigate(`/admin/products/delete/${product._id}`)
-                }
+                className="flex-1 btn btn-error"
+                onClick={handleDelete}
               >
-                 Delete
+                Delete
               </button>
             </>
           ) : (
             <>
               <button
-                className="btn btn-primary flex-1"
-                disabled={product.stock === 0}
+                className="flex-1 btn btn-neutral"
+                disabled={product.stock === 0 || adding}
+                onClick={handleAddToCart}
               >
-                {product.stock === 0
-                  ? "Out of Stock"
-                  : "Add to Cart"}
+                {adding ? (
+                  <span className="loading loading-spinner loading-xs"></span>
+                ) : product.stock === 0 ? (
+                  "Out of Stock"
+                ) : (
+                  "Add to Cart"
+                )}
               </button>
 
               <button

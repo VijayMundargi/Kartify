@@ -15,9 +15,14 @@ const addressSchema = new mongoose.Schema(
       required: true,
     },
 
-    street: {
+    addressLine1: {
       type: String,
       required: true,
+    },
+
+    addressLine2: {
+      type: String,
+      default: "",
     },
 
     city: {
@@ -30,14 +35,14 @@ const addressSchema = new mongoose.Schema(
       required: true,
     },
 
+    postalCode: {
+      type: String,
+      required: true,
+    },
+
     country: {
       type: String,
       default: "India",
-    },
-
-    pincode: {
-      type: String,
-      required: true,
     },
 
     isDefault: {

@@ -7,7 +7,7 @@ const app = express();
 
 const corsOptions = {
   origin: 'http://localhost:5173',
-  credentials: true, // Optional: include if sending cookies/auth tokens
+  credentials: true, 
   optionSuccessStatus: 204
 };
 
@@ -16,11 +16,21 @@ app.use(cors(corsOptions))
 app.use(express.json())
 app.use(express.urlencoded({extended: true}))
 
-app.use(errorMiddleware);
+
 
 app.use("/api/auth/",authRoute)
 
 import productRoute from "./routes/product.route.js"
 app.use("/api/product",productRoute)
+
+import cartRoute from "./routes/cart.route.js"
+app.use("/api",cartRoute)
+
+import orderRoutes from "./routes/order.routes.js";
+app.use("/api/order", orderRoutes);
+
+
+
+app.use(errorMiddleware);
 
 export default app;
