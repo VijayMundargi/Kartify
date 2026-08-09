@@ -10,6 +10,11 @@ const STOCK = {
   HEALTHY: 6,
 };
 
+/**
+ * Determines the label and styling classes for a product's inventory status.
+ * @param {number} stock - The available inventory count.
+ * @returns {{label: string, className: string}} The status label and corresponding CSS classes.
+ */
 function getStockStatus(stock) {
   if (stock > STOCK.HEALTHY) {
     return {
@@ -38,6 +43,11 @@ function getStockStatus(stock) {
   };
 }
 
+/**
+ * Renders a product card with inventory status, wishlist controls, pricing, and cart actions.
+ * @param {{ product: Object }} props - The props containing the product to display.
+ * @returns {JSX.Element} The rendered product card.
+ */
 function Card({ product }) {
   const navigate = useNavigate();
 

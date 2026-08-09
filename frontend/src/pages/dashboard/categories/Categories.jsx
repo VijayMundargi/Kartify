@@ -8,7 +8,14 @@ const CATEGORIES_ENDPOINT = "/category/categories";
 const CREATE_ENDPOINT = "/category/create";
 const DELETE_ENDPOINT = (id) => `/category/delete/${id}`;
 
-// ── SINGLE REUSABLE MODAL for both Create & Delete ──
+/**
+ * Displays modal content with a dismissible backdrop and scroll locking.
+ * @param {Object} props - Modal properties.
+ * @param {boolean} props.open - Whether the modal is visible.
+ * @param {Function} props.onClose - Callback invoked when the modal is dismissed.
+ * @param {React.ReactNode} props.children - Content rendered inside the modal.
+ * @returns {React.ReactElement|null} The modal element when open, otherwise `null`.
+ */
 function AppModal({ open, onClose, children }) {
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";
@@ -32,6 +39,11 @@ function AppModal({ open, onClose, children }) {
   );
 }
 
+/**
+ * Displays and manages product categories.
+ *
+ * @return {JSX.Element} The categories page interface.
+ */
 export default function Categories() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);

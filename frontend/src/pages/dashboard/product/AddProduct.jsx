@@ -5,6 +5,9 @@ import Navbar from "../../../components/navbar/Navbar";
 import toast from "react-hot-toast";
 import { ArrowLeft, Plus, Upload, X, Image as ImageIcon, Sparkles } from "lucide-react";
 
+/**
+ * Renders the administrator form for creating a product listing with required details and an image upload.
+ */
 export default function AddProduct() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);

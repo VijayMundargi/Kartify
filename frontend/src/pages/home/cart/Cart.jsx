@@ -7,7 +7,17 @@ import toast from "react-hot-toast";
 
 const FREE_SHIPPING_THRESHOLD = 999;
 
-// ── SINGLE REUSABLE MODAL ──
+/**
+ * Renders a confirmation dialog for removing an item.
+ * @param {Object} props - Modal configuration and event handlers.
+ * @param {boolean} props.open - Whether the dialog is visible.
+ * @param {Function} props.onClose - Called when the dialog is dismissed.
+ * @param {Function} props.onConfirm - Called when removal is confirmed.
+ * @param {boolean} props.loading - Whether removal is in progress.
+ * @param {string} props.title - Dialog title.
+ * @param {string} props.message - Dialog message.
+ * @return {JSX.Element|null} The confirmation dialog when open, otherwise null.
+ */
 function ConfirmModal({ open, onClose, onConfirm, loading, title, message }) {
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";

@@ -2,6 +2,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Search, ShoppingBag, Menu, X, LogOut, User as UserIcon, Package, Settings } from "lucide-react";
 
+/**
+ * Render the responsive navigation bar with authentication-aware links, search, account controls, and logout confirmation.
+ * @param {Function} [onSearch] - Callback invoked with the search text after it settles.
+ * @returns {JSX.Element} The navigation bar.
+ */
 function Navbar({ onSearch }) {
   const navigate = useNavigate();
   const location = useLocation();

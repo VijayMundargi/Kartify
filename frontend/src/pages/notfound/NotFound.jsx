@@ -14,7 +14,13 @@ import {
   Phone,
 } from "lucide-react";
 
-// ── SINGLE REUSABLE MODAL ──
+/**
+ * Displays a support modal with email and telephone contact options.
+ * @param {Object} props - Modal properties.
+ * @param {boolean} props.open - Whether the modal is visible.
+ * @param {Function} props.onClose - Called when the modal is dismissed.
+ * @returns {JSX.Element|null} The support modal, or `null` when it is closed.
+ */
 function HelpModal({ open, onClose }) {
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";

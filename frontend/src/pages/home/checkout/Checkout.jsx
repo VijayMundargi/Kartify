@@ -374,6 +374,11 @@ const mapPinIcon = L.divIcon({
   iconAnchor: [16, 42],
 });
 
+/**
+ * Recenter the map on the specified coordinates and zoom level.
+ * @param {[number, number]} center - The map center as a latitude and longitude pair.
+ * @param {number} zoom - The zoom level to apply.
+ */
 function RecenterMap({ center, zoom }) {
   const map = useMap();
 
@@ -393,6 +398,10 @@ function RecenterMap({ center, zoom }) {
   return null;
 }
 
+/**
+ * Render a non-interactive OpenStreetMap preview centered on an address location.
+ * @param {{ center: [number, number], hasLocation: boolean }} props - Map center coordinates and whether to display a location marker.
+ */
 function AddressMap({ center, hasLocation }) {
   return (
     <div className="w-full h-[260px] rounded-2xl overflow-hidden border border-neutral-200">
@@ -430,7 +439,20 @@ function AddressMap({ center, hasLocation }) {
 
 /* -------------------------------------------------------------------------- */
 /* Address Modal                                                               */
-/* -------------------------------------------------------------------------- */
+/**
+ * Provides a modal for adding or editing a delivery address with optional location search and geolocation.
+ * @param {Object} props - Address modal properties.
+ * @param {boolean} props.open - Whether the modal is visible.
+ * @param {Function} props.onClose - Closes the modal.
+ * @param {Object} props.address - Address values being edited.
+ * @param {Function} props.setAddress - Updates the address values.
+ * @param {Object} props.errors - Validation errors keyed by address field.
+ * @param {Function} props.setErrors - Updates validation errors.
+ * @param {Function} props.onSave - Saves the address.
+ * @param {boolean} props.saving - Whether the address is being saved.
+ * @param {boolean} props.isEdit - Whether the modal is editing an existing address.
+ * @returns {JSX.Element|null} The address modal when open, otherwise `null`.
+ */
 
 function AddressModal({
   open,

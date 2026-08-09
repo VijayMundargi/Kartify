@@ -29,6 +29,10 @@ import Wishlist from "./pages/home/wishlist/Wishlist";
 // Others
 import NotFound from "./pages/notfound/NotFound";
 
+/**
+ * Defines the application's public, customer-protected, admin-protected, wishlist, and fallback routes.
+ * @return {JSX.Element} The configured route tree.
+ */
 function App() {
   return (
     <Routes>

@@ -10,6 +10,11 @@ import API from "../../../api/axios.js";
 
 const WishlistContext = createContext(null);
 
+/**
+ * Provides wishlist state and operations to descendant components.
+ * @param {React.ReactNode} children - Components that can access the wishlist context.
+ * @return {JSX.Element} The wishlist context provider.
+ */
 export function WishlistProvider({ children }) {
   const [wishlistIds, setWishlistIds] = useState(new Set());
   const [loaded, setLoaded] = useState(false);
@@ -132,6 +137,11 @@ export function WishlistProvider({ children }) {
   );
 }
 
+/**
+ * Access the wishlist context.
+ * @returns {Object} The wishlist state and operations.
+ * @throws {Error} If called outside a `WishlistProvider`.
+ */
 export function useWishlist() {
   const context = useContext(WishlistContext);
 

@@ -2,15 +2,31 @@ import React, { useEffect, useState, useMemo } from "react";
 import Navbar from "../../../components/navbar/Navbar";
 import { Search, Users, Shield, Ban, CheckCircle2, Calendar, ShoppingBag, Mail, RefreshCw, X, AlertTriangle, Phone } from "lucide-react";
 
+/**
+ * Extracts up to two uppercase initials from a name.
+ * @param {string} [name=""] - The name from which to extract initials.
+ * @return {string} The extracted uppercase initials.
+ */
 function initials(name = "") {
   return name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 }
 
+/**
+ * Retrieves the first available phone number from a customer record.
+ * @param {Object} c - The customer record.
+ * @return {string} The customer's phone number, or an empty string when none is available.
+ */
 function getPhone(c) {
   if (!c) return "";
   return (c.phone || c.phoneNumber || c.mobile || c.mobileNumber || c.contactNumber || c.contact || c.customerPhone || c.userPhone || c.shippingAddress?.phone || "").toString();
 }
 
+/**
+ * Displays customer details in a modal dialog.
+ * @param {Object|null} customer - The customer whose details are displayed.
+ * @param {boolean} open - Whether the modal is visible.
+ * @param {Function} onClose - Closes the modal.
+ */
 function CustomerModal({ customer, open, onClose }) {
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";
@@ -62,6 +78,9 @@ function CustomerModal({ customer, open, onClose }) {
   );
 }
 
+/**
+ * Displays a searchable, filterable customer management page with statistics, customer records, and detail views.
+ */
 export default function Customer() {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(false);

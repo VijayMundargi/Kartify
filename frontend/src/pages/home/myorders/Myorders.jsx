@@ -43,6 +43,11 @@ const paymentMethodLabels = {
   CARD: "Credit / Debit Card",
 };
 
+/**
+ * Formats a date using the Indian English locale.
+ * @param {string} dateStr - The date value to format.
+ * @return {string} The formatted date with a numeric day, abbreviated month, and numeric year.
+ */
 function formatDate(dateStr) {
   return new Date(dateStr).toLocaleDateString("en-IN", {
     day: "numeric",
@@ -51,7 +56,11 @@ function formatDate(dateStr) {
   });
 }
 
-// ── Status Tracker (modern segmented) ──
+/**
+ * Displays an order's cancellation notice or progress through its fulfillment stages.
+ * @param {{status: string}} props - The order status to display.
+ * @returns {JSX.Element} The status tracker or cancellation notice.
+ */
 function StatusTracker({ status }) {
   if (status === "Cancelled") {
     return (
@@ -107,7 +116,13 @@ function StatusTracker({ status }) {
 
 // ── SINGLE REUSABLE MODAL ──
 // This ONE modal is reused for every order (details + cancel confirm)
-// Instead of rendering N modals/expandable panels, we control content via `selectedOrder` + `mode`
+/**
+ * Displays responsive modal content with backdrop and close controls.
+ * @param {Object} props - Modal properties.
+ * @param {boolean} props.open - Whether the modal is visible.
+ * @param {Function} props.onClose - Called when the backdrop or close button is clicked.
+ * @param {React.ReactNode} props.children - Content rendered inside the modal.
+ */
 function AppModal({ open, onClose, children }) {
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";
@@ -135,6 +150,13 @@ function AppModal({ open, onClose, children }) {
   );
 }
 
+/**
+ * Displays detailed information for an order, including its status, items, shipping address, payment details, and available actions.
+ * @param {Object} order - The order to display.
+ * @param {Function} onRequestCancel - Handles a request to cancel the order.
+ * @param {Function} onClose - Closes the details view.
+ * @returns {JSX.Element} The rendered order details content.
+ */
 function OrderDetailsContent({ order, onRequestCancel, onClose }) {
   const items = order.items ?? [];
   return (
@@ -254,6 +276,13 @@ function OrderDetailsContent({ order, onRequestCancel, onClose }) {
   );
 }
 
+/**
+ * Renders order-cancellation confirmation controls.
+ * @param {string} orderId - The identifier of the order to cancel.
+ * @param {boolean} cancelling - Whether cancellation is currently in progress.
+ * @param {Function} onConfirm - Called with the order identifier to confirm cancellation.
+ * @param {Function} onClose - Called to dismiss the confirmation prompt.
+ */
 function CancelConfirmContent({ orderId, cancelling, onConfirm, onClose }) {
   return (
     <div className="p-6 sm:p-8">
@@ -295,6 +324,13 @@ function CancelConfirmContent({ orderId, cancelling, onConfirm, onClose }) {
   );
 }
 
+/**
+ * Render a clickable order summary row.
+ * @param {Object} order - The order to display.
+ * @param {boolean} isUpdated - Whether to highlight the order as recently updated.
+ * @param {Function} onView - Callback invoked with the order when the row is clicked.
+ * @return {JSX.Element} The rendered order row.
+ */
 function OrderRow({ order, isUpdated, onView }) {
   const itemCount = order.items?.length ?? 0;
   return (
@@ -356,6 +392,10 @@ function OrderRow({ order, isUpdated, onView }) {
   );
 }
 
+/**
+ * Renders an animated placeholder row while orders are loading.
+ * @returns {JSX.Element} The loading placeholder row.
+ */
 function OrderRowSkeleton() {
   return (
     <tr className="border-b border-neutral-100 animate-pulse">
@@ -377,6 +417,9 @@ function OrderRowSkeleton() {
   );
 }
 
+/**
+ * Displays the user's orders with search, status filtering, automatic refresh, and detail and cancellation modals.
+ */
 export default function MyOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
