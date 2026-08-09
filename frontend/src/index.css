@@ -1,8 +1,10 @@
 @import "tailwindcss";
-@plugin "daisyui" {
-  themes: all;
-}
+
 @font-face {
   font-family: "MyFont";
-  src: url(./assets/fonts/static/OpenSans_Condensed-Regular.ttf);
+  src: url(./assets/fonts/OpenSans-VariableFont_wdth\,wght.ttf);
+}
+
+html {
+  font-family: MyFont;
 }

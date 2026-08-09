@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import API from "../../../api/axios";
 import Navbar from "../../../components/navbar/Navbar";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
+import { Search, Plus, Pencil, Trash2, Package, IndianRupee, AlertTriangle, Boxes } from "lucide-react";
 
-function Product() {
+export default function Product() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -17,9 +18,8 @@ function Product() {
     try {
       setLoading(true);
       const { data } = await API.get("/product/admin/product");
-      setProducts(data.product || []);
+      setProducts(data.product || data.products || data.data || []);
     } catch (err) {
-      console.error(err);
       toast.error("Failed to load products.");
     } finally {
       setLoading(false);
@@ -37,159 +37,125 @@ function Product() {
     );
   }, [products, search]);
 
+  // DYNAMIC stats — recalculates on every products change (live, not static)
   const stats = useMemo(() => {
     const total = products.length;
     const outOfStock = products.filter((p) => p.stock === 0).length;
-    const lowStock = products.filter(
-      (p) => p.stock > 0 && p.stock <= 5
-    ).length;
-    const inventoryValue = products.reduce(
-      (sum, p) => sum + (Number(p.price) || 0) * (Number(p.stock) || 0),
-      0
-    );
-    return { total, outOfStock, lowStock, inventoryValue };
-  }, [products]);
+    const lowStock = products.filter((p) => p.stock > 0 && p.stock <= 5).length;
+    const inventoryValue = products.reduce((sum, p) => sum + (Number(p.price) || 0) * (Number(p.stock) || 0), 0);
+    const filteredValue = filtered.reduce((sum, p) => sum + (Number(p.price) || 0) * (Number(p.stock) || 0), 0);
+    return { total, outOfStock, lowStock, inventoryValue, filteredValue };
+  }, [products, filtered]);
 
-  const stockBadge = (stock) => {
-    if (stock === 0) return "badge-error";
-    if (stock <= 5) return "badge-warning";
-    return "badge-success";
+  const stockStyle = (stock) => {
+    if (stock === 0) return "bg-red-50 text-red-700 border-red-200";
+    if (stock <= 5) return "bg-amber-50 text-amber-700 border-amber-200";
+    return "bg-emerald-50 text-emerald-700 border-emerald-200";
   };
 
   return (
     <>
       <Navbar />
-
-      <div className="min-h-screen bg-base-200/60 pt-24 pb-16 px-5 md:px-8">
-        <div className="max-w-6xl mx-auto">
-
+      <div className="min-h-screen bg-[#FCFCF9] pt-[72px] pb-16">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 lg:px-8">
           {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 py-7">
             <div>
-              <span className="inline-flex items-center gap-1.5 text-primary text-xs font-semibold uppercase tracking-wider bg-primary/10 px-2.5 py-1 rounded-full">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                >
-                  <path d="M2 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H3a1 1 0 01-1-1V4zM10 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1V4zM2 12a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H3a1 1 0 01-1-1v-2zM10 12a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1v-2z" />
-                </svg>
-                Catalog
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest uppercase bg-neutral-900 text-white px-3 py-1 rounded-full">
+                <Boxes className="w-3.5 h-3.5" /> Catalog
               </span>
-              <h1 className="text-2xl font-bold mt-3 text-base-content">
-                Product Management
-              </h1>
-              <p className="text-base-content/60 text-sm mt-1">
-                {stats.total} product{stats.total === 1 ? "" : "s"} in your
-                store
+              <h1 className="text-[28px] font-bold tracking-tight text-neutral-900 mt-3">Product Management</h1>
+              <p className="text-sm text-neutral-500 mt-1">
+                {loading ? "Loading..." : `${stats.total} products in your store`}
               </p>
             </div>
-
-            <Link to="/admin/create-product" className="btn btn-primary">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-              >
-                <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
-              </svg>
-              Add Product
+            <Link
+              to="/admin/create-product"
+              className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-neutral-900 text-white text-sm font-semibold hover:bg-black transition shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Add Product
             </Link>
           </div>
 
-          {/* Stat cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-            <div className="card bg-base-100 border border-base-300">
-              <div className="card-body p-4">
-                <p className="text-xs text-base-content/50 font-medium">
-                  Total Products
-                </p>
-                <p className="text-xl font-bold">{stats.total}</p>
-              </div>
+          {/* Stats — now truly dynamic */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+            <div className="rounded-2xl border bg-white border-neutral-200 p-4 hover:border-neutral-300 hover:shadow-sm transition">
+              <p className="text-xs font-semibold tracking-widest uppercase text-neutral-500">Total Products</p>
+              {loading ? (
+                <div className="h-6 w-12 bg-neutral-100 rounded-full animate-pulse mt-2" />
+              ) : (
+                <p className="text-xl font-bold mt-1 text-neutral-900">{stats.total}</p>
+              )}
+              <p className="text-xs text-neutral-500 mt-0.5">{filtered.length !== stats.total ? `${filtered.length} filtered` : "All items"}</p>
             </div>
-            <div className="card bg-base-100 border border-base-300">
-              <div className="card-body p-4">
-                <p className="text-xs text-base-content/50 font-medium">
-                  Inventory Value
-                </p>
-                <p className="text-xl font-bold">
-                  ₹{stats.inventoryValue.toLocaleString("en-IN")}
-                </p>
-              </div>
+
+            <div className="rounded-2xl border bg-white border-neutral-200 p-4 hover:border-neutral-300 hover:shadow-sm transition">
+              <p className="text-xs font-semibold tracking-widest uppercase text-neutral-500">Inventory Value</p>
+              {loading ? (
+                <div className="h-6 w-24 bg-neutral-100 rounded-full animate-pulse mt-2" />
+              ) : (
+                <p className="text-xl font-bold mt-1 text-neutral-900">₹{stats.inventoryValue.toLocaleString("en-IN")}</p>
+              )}
+              <p className="text-xs text-neutral-500 mt-0.5">
+                {search ? `Filtered: ₹${stats.filteredValue.toLocaleString("en-IN")}` : "Stock × price • live"}
+              </p>
             </div>
-            <div className="card bg-base-100 border border-base-300">
-              <div className="card-body p-4">
-                <p className="text-xs text-base-content/50 font-medium">
-                  Low Stock
-                </p>
-                <p className="text-xl font-bold text-warning">
-                  {stats.lowStock}
-                </p>
-              </div>
+
+            <div className="rounded-2xl border bg-amber-50 border-amber-200 p-4">
+              <p className="text-xs font-semibold tracking-widest uppercase text-neutral-500">Low Stock</p>
+              {loading ? (
+                <div className="h-6 w-8 bg-amber-100 rounded-full animate-pulse mt-2" />
+              ) : (
+                <p className="text-xl font-bold mt-1 text-amber-600">{stats.lowStock}</p>
+              )}
+              <p className="text-xs text-neutral-500 mt-0.5">≤ 5 units</p>
             </div>
-            <div className="card bg-base-100 border border-base-300">
-              <div className="card-body p-4">
-                <p className="text-xs text-base-content/50 font-medium">
-                  Out of Stock
-                </p>
-                <p className="text-xl font-bold text-error">
-                  {stats.outOfStock}
-                </p>
-              </div>
+
+            <div className="rounded-2xl border bg-red-50 border-red-200 p-4">
+              <p className="text-xs font-semibold tracking-widest uppercase text-neutral-500">Out of Stock</p>
+              {loading ? (
+                <div className="h-6 w-8 bg-red-100 rounded-full animate-pulse mt-2" />
+              ) : (
+                <p className="text-xl font-bold mt-1 text-red-600">{stats.outOfStock}</p>
+              )}
+              <p className="text-xs text-neutral-500 mt-0.5">Need restock</p>
             </div>
           </div>
 
           {/* Search */}
-          <div className="mb-4">
-            <label className="input input-bordered flex items-center gap-2 max-w-sm bg-base-100">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-4 w-4 text-base-content/40"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search by name, SKU, or category"
-                className="grow"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
+          <div className="relative max-w-sm mb-4">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, SKU, or category"
+              className="w-full h-11 pl-10 pr-4 bg-white border border-neutral-200 rounded-full text-sm placeholder:text-neutral-400 focus:outline-none focus:border-neutral-900 focus:ring-4 focus:ring-neutral-900/5 transition"
+            />
           </div>
 
           {/* Table */}
-          <div className="card bg-base-100 border border-base-300 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-[24px] border border-neutral-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="table">
+              <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-base-200/60 text-xs uppercase tracking-wide text-base-content/50">
-                    <th>Product</th>
-                    <th>Category</th>
-                    <th>Price</th>
-                    <th>Stock</th>
-                    <th className="text-right">Actions</th>
+                  <tr className="bg-neutral-50/80 border-b border-neutral-200 text-xs font-semibold tracking-widest uppercase text-neutral-500">
+                    <th className="px-5 py-3 text-left">Product</th>
+                    <th className="px-4 py-3 text-left">Category</th>
+                    <th className="px-4 py-3 text-left">Price</th>
+                    <th className="px-4 py-3 text-left">Stock</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {loading &&
                     Array.from({ length: 5 }).map((_, i) => (
-                      <tr key={i}>
-                        <td colSpan={5}>
-                          <div className="flex items-center gap-3 py-2">
-                            <div className="skeleton w-12 h-12 rounded-lg shrink-0"></div>
+                      <tr key={i} className="border-b border-neutral-100">
+                        <td colSpan={5} className="px-5 py-4">
+                          <div className="flex gap-3 animate-pulse">
+                            <div className="w-12 h-12 rounded-xl bg-neutral-100" />
                             <div className="flex-1 space-y-2">
-                              <div className="skeleton h-3 w-1/3"></div>
-                              <div className="skeleton h-3 w-1/5"></div>
+                              <div className="h-3 w-1/3 bg-neutral-100 rounded-full" />
+                              <div className="h-3 w-1/5 bg-neutral-50 rounded-full" />
                             </div>
                           </div>
                         </td>
@@ -198,119 +164,58 @@ function Product() {
 
                   {!loading && filtered.length === 0 && (
                     <tr>
-                      <td colSpan={5}>
-                        <div className="flex flex-col items-center gap-2 py-14 text-center">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            className="h-10 w-10 text-base-content/20"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25a1.125 1.125 0 001.125-1.125v-.75A1.125 1.125 0 0020.625 4.5H3.375A1.125 1.125 0 002.25 5.625v.75A1.125 1.125 0 003.375 7.5z"
-                            />
-                          </svg>
-                          <p className="font-medium text-base-content/70">
-                            {search
-                              ? "No products match your search"
-                              : "No products yet"}
-                          </p>
-                          {!search && (
-                            <Link
-                              to="/admin/create-product"
-                              className="btn btn-primary btn-sm mt-1"
-                            >
-                              Add your first product
-                            </Link>
-                          )}
+                      <td colSpan={5} className="py-16 text-center">
+                        <div className="w-12 h-12 rounded-xl bg-neutral-50 border grid place-items-center mx-auto mb-3">
+                          <Package className="w-6 h-6 text-neutral-400" />
                         </div>
+                        <p className="font-medium text-neutral-900">{search ? "No products match your search" : "No products yet"}</p>
+                        {!search && (
+                          <Link to="/admin/create-product" className="inline-flex mt-3 px-5 py-2 rounded-full bg-neutral-900 text-white text-sm font-medium">
+                            Add your first product
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   )}
 
                   {!loading &&
                     filtered.map((product) => (
-                      <tr key={product._id} className="hover">
-                        <td>
+                      <tr key={product._id} className="border-b border-neutral-50 last:border-0 hover:bg-neutral-50/60 transition">
+                        <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
                             <img
-                              src={
-                                product.images?.[0]?.url ||
-                                "https://via.placeholder.com/64"
-                              }
+                              src={product.images?.[0]?.url || "https://via.placeholder.com/64"}
                               alt={product.name}
-                              className="w-12 h-12 rounded-lg object-cover border border-base-300"
+                              className="w-12 h-12 rounded-xl object-cover border border-neutral-200 bg-neutral-50"
                             />
                             <div>
-                              <p className="font-semibold leading-tight">
-                                {product.name}
-                              </p>
-                              <p className="text-xs text-base-content/40">
-                                SKU: {product.sku}
-                              </p>
+                              <p className="font-semibold leading-tight text-neutral-900 line-clamp-1">{product.name}</p>
+                              <p className="text-xs text-neutral-500">SKU: {product.sku}</p>
                             </div>
                           </div>
                         </td>
-
-                        <td>
-                          <span className="badge badge-outline">
-                            {product.category}
+                        <td className="px-4 py-3">
+                          <span className="px-3 py-1 rounded-full bg-neutral-50 border border-neutral-200 text-xs font-medium">{product.category}</span>
+                        </td>
+                        <td className="px-4 py-3 font-bold">₹{Number(product.price).toLocaleString("en-IN")}</td>
+                        <td className="px-4 py-3">
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${stockStyle(product.stock)}`}>
+                            {product.stock === 0 ? "Out of stock" : `${product.stock} in stock`}
                           </span>
                         </td>
-
-                        <td className="font-semibold">₹{product.price}</td>
-
-                        <td>
-                          <span
-                            className={`badge ${stockBadge(product.stock)}`}
-                          >
-                            {product.stock === 0
-                              ? "Out of stock"
-                              : `${product.stock} in stock`}
-                          </span>
-                        </td>
-
-                        <td>
+                        <td className="px-5 py-3">
                           <div className="flex justify-end gap-2">
                             <Link
                               to={`/admin/products/edit/${product._id}`}
-                              className="btn btn-ghost btn-sm"
-                              title="Edit product"
+                              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white border border-neutral-200 text-xs font-medium hover:border-neutral-900 hover:bg-neutral-50 transition"
                             >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                className="h-4 w-4"
-                                viewBox="0 0 20 20"
-                                fill="currentColor"
-                              >
-                                <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793z" />
-                                <path d="M11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-                              </svg>
-                              Edit
+                              <Pencil className="w-3.5 h-3.5" /> Edit
                             </Link>
-
                             <Link
                               to={`/admin/products/delete/${product._id}`}
-                              className="btn btn-ghost btn-sm text-error"
-                              title="Delete product"
+                              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-medium hover:bg-red-100 transition"
                             >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                className="h-4 w-4"
-                                viewBox="0 0 20 20"
-                                fill="currentColor"
-                              >
-                                <path
-                                  fillRule="evenodd"
-                                  d="M8.75 1A2.75 2.75 0 006 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 10.23 1.482l.149-.022.841 10.518A2.75 2.75 0 007.596 19h4.808a2.75 2.75 0 002.741-2.53l.841-10.52.149.023a.75.75 0 00.23-1.482A41.03 41.03 0 0014 4.193V3.75A2.75 2.75 0 0011.25 1h-2.5zM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4zM8.58 7.72a.75.75 0 00-1.5.06l.3 7.5a.75.75 0 101.5-.06l-.3-7.5zm4.34.06a.75.75 0 10-1.5-.06l-.3 7.5a.75.75 0 101.5.06l.3-7.5z"
-                                  clipRule="evenodd"
-                                />
-                              </svg>
-                              Delete
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
                             </Link>
                           </div>
                         </td>
@@ -320,10 +225,13 @@ function Product() {
               </table>
             </div>
           </div>
+          {!loading && (
+            <p className="text-center text-xs text-neutral-400 mt-4">
+              Showing {filtered.length} of {products.length} products • Inventory value live: ₹{stats.inventoryValue.toLocaleString("en-IN")}
+            </p>
+          )}
         </div>
       </div>
     </>
   );
 }
-
-export default Product;

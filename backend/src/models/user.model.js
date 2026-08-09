@@ -84,8 +84,17 @@ const userSchema = new mongoose.Schema(
       enum: Object.values(ROLES),
       default: ROLES.CUSTOMER,
     },
+    
 
     addresses: [addressSchema],
+
+    wishlist: [
+  {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Product",
+   
+  },
+],
     
   },
   {

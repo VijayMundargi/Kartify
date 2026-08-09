@@ -29,6 +29,9 @@ app.use("/api",cartRoute)
 import orderRoutes from "./routes/order.routes.js";
 app.use("/api/order", orderRoutes);
 
+import wishlistRoutes from "./routes/wishlist.routes.js"
+app.use("/api/wishlist", wishlistRoutes);
+
 
 
 app.use(errorMiddleware);
