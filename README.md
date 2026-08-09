@@ -1,344 +1,286 @@
 # 🛒 Kartify – Modern MERN E-Commerce Platform
 
-Kartify is a full-stack E-Commerce web application built using the **MERN Stack**. It provides a modern shopping experience with secure authentication, product management, shopping cart, checkout, order management, and an admin dashboard.
+Kartify is a full-stack E-Commerce web application built using the **MERN Stack**. It provides a modern shopping experience with secure authentication, product management, shopping cart, checkout, **Razorpay payments**, **email OTP verification**, order management, invoice generation and an admin dashboard.
 
 The project follows an industry-standard architecture with **JWT Authentication**, **Redis**, **Cloudinary**, **MongoDB**, and a responsive React frontend.
 
 ---
 
-# 🚀 Features
+## 🚀 Features
 
-## 👤 Authentication
-
-- User Registration
-- User Login
+### 👤 Authentication
+- User Registration & Login
 - JWT Authentication
 - Role-based Authorization (Admin & Customer)
 - Secure Password Hashing (bcrypt)
-- Protected Routes
-- Profile Management
+- Protected Routes & Profile Management
 
----
-
-## 🛍️ Product Management
-
-### Admin
-
-- Add Product
-- Update Product
-- Delete Product
-- Upload Multiple Images
-- Cloudinary Image Storage
+### 🛍️ Product Management
+**Admin**
+- Add / Update / Delete Product
+- Upload Multiple Images (Cloudinary)
 - Stock Management
 
-### Customer
-
-- Browse Products
-- Product Details
-- Product Availability
+**Customer**
+- Browse Products, Product Details, Availability
 - Responsive Product Cards
 
----
-
-## 🛒 Shopping Cart
-
-- Add Products to Cart
-- Update Product Quantity
-- Remove Products
-- Clear Cart
+### 🛒 Shopping Cart
+- Add / Update Quantity / Remove / Clear Cart
 - Persistent Cart per User
 - Real-time Total Calculation
 
+### 📦 Checkout
+- Add / Edit / Delete / Select Saved Address
+- Map Location (Leaflet + Nominatim) with Coordinates
+- Payment Method Selection (COD / UPI / Card via Razorpay)
+- **Email OTP Verification (only once)** before placing order
+- Order Summary & Place Order
+
+### ❤️ Wishlist
+- Add / Remove Wishlist
+- Persistent Wishlist per User
+- Wishlist Page (table view) + Quick View Modal
+
 ---
 
-## 📦 Checkout
+## 💳 Razorpay Payment Integration
 
-- Add Shipping Address
-- Edit Saved Address
-- Delete Saved Address
-- Select Existing Address
-- Payment Method Selection
-- Order Summary
-- Place Order
+Kartify integrates **Razorpay** for secure online payments.
+
+**Features:**
+- Razorpay Payment Gateway & Razorpay Checkout
+- Online, UPI & Card Payment Support
+- Secure Payment Verification (HMAC SHA256)
+- Razorpay Order ID / Payment ID / Signature Verification
+- Payment Status Tracking (Pending / Paid / Failed)
+- Failed & Successful Payment Handling
+- Automatic Order Confirmation after verification
+
+**Payment Flow**
+```
+Checkout
+  ↓
+Create Razorpay Order (/payment/create-order)
+  ↓
+Open Razorpay Checkout (UPI / Card / NetBanking / Wallet)
+  ↓
+Customer Completes Payment
+  ↓
+Razorpay Returns razorpay_order_id + payment_id + signature
+  ↓
+Backend Signature Verification (/payment/verify)
+  ↓
+Payment Verified → Order Confirmed (paymentStatus: Paid, orderStatus: Confirmed)
+  ↓
+Invoice Email Sent + Cart Cleared
+```
+
+---
+
+## 📧 Email System
+
+Kartify uses **Nodemailer (Gmail) + PDFKit** for transactional emails.
+
+**Email Features**
+- Registration Welcome Email (Kartify branded)
+- Login Security Alert (time, IP, device, user-agent)
+- Email OTP Verification (Checkout)
+- Order Confirmation & Payment Confirmation
+- Invoice / Order Bill Email (PDF attached)
+
+**Email OTP Verification (Checkout)**
+```
+User enters Checkout → Email input
+        ↓
+Send OTP (EmailOtp hashed with bcrypt, 10 min expiry, 5 attempts)
+        ↓
+OTP sent to email (business template)
+        ↓
+User enters 6-digit OTP → Verify
+        ↓
+Email marked as verified (user.emailVerified = true)
+        ↓
+Continue to Payment (only once — verified flag reused, OTP deleted)
+```
+
+> The email verification is designed to be completed **only once** per user. After `emailVerified=true`, the checkout skips OTP and the backend enforces `if (!user.emailVerified) return 400`.
 
 ---
 
 ## 📋 Order Management
 
 ### Customer
+- View My Orders & Order History
+- Order Status Tracking, Payment Status, Total, Date
+- Cancel Pending & Confirmed Orders (stock auto-restored)
+- View Purchased Products, Shipping & Payment Details
 
-- View My Orders
-- Order Status Tracking
-- Cancel Order (Pending & Confirmed Orders)
-- View Purchased Products
-- Shipping Address Details
-- Payment Details
+**Order Status**
+```
+Pending → Confirmed → Processing → Shipped → Delivered
+                              ↘ Cancelled
+```
 
 ### Admin
-
-- View All Orders
+- View All Orders (with customer & payment info)
 - Change Order Status
-
-```
-Pending
-↓
-
-Confirmed
-↓
-
-Processing
-↓
-
-Shipped
-↓
-
-Delivered
-```
-
-- Cancel Orders
-- Automatic Stock Updates
+- Monitor Payment & Order Status
+- Automatic Stock Updates on Order/Cancel
 
 ---
 
-## 📍 Address Management
+## 🧾 Invoice & Billing
 
-- Save Address
-- Edit Address
-- Delete Address
-- Reuse Saved Address During Checkout
+Every order stores billing-ready data:
+
+- Customer Name, Customer Email (verified), Shipping Address
+- Order ID, Order Date, Payment Method/Status
+- Razorpay Order ID / Payment ID / Signature (if online)
+- Ordered Products, Quantity, Price, Subtotal, Shipping, Total
+
+**Invoice Generation**
+- **PDF** — Business invoice (Kartify header, Bill To, Invoice Details box, items table with black header, totals card, Paid badge, footer) via `PDFKit`
+- **Email** — Business HTML (640px card, order meta, items table, total paid, View Order CTA) + `Invoice-INV-XXXXXXXX.pdf` attached
+- Sent automatically after `Order.create()` (COD) and after `verifyRazorpayPayment` (Paid orders) via `sendInvoiceEmail()`
 
 ---
 
 ## 📊 Admin Features
 
-- Product CRUD
-- Order Management
-- Customer Order Monitoring
-- Inventory Updates
+**Product Management**
+- Add / Edit / Delete Product, Image Management, Stock Management
+
+**Order Management**
+- View All / Customer Orders, Change Order Status, Monitor Payment Status
+
+**Customer Management**
+- View Customers, Customer Order Monitoring
 
 ---
 
-# 🛠️ Tech Stack
+## 🛠️ Tech Stack
 
-## Frontend
+### Frontend
+- React.js, Vite, React Router DOM, Axios, Tailwind CSS, DaisyUI, React Hot Toast, Leaflet
 
-- React.js
-- Vite
-- React Router DOM
-- Axios
-- Tailwind CSS
-- DaisyUI
-- React Hot Toast
+### Backend
+- Node.js, Express.js, MongoDB, Mongoose, JWT, bcrypt, Cloudinary, Multer, Redis, Nodemailer, PDFKit, Razorpay
 
----
-
-## Backend
-
-- Node.js
-- Express.js
-- MongoDB
-- Mongoose
-- JWT Authentication
-- bcrypt
-- Cloudinary
-- Multer
-- Redis
+### Database
+- MongoDB (Users, Products, Cart, Orders, EmailOtp)
 
 ---
 
-## Database
-
-- MongoDB
-
-Collections
-
-- Users
-- Products
-- Cart
-- Orders
-
----
-
-# 📂 Project Structure
+## 📂 Project Structure
 
 ```
 E-commerce project/
-│
 ├── backend/
 │   ├── .env
-│   ├── logs/
-│   ├── node_modules/
-│   ├── package.json
-│   ├── package-lock.json
 │   ├── server.js
 │   └── src/
-│
+│       ├── config/ (db, redis, cloudinary, email, razorpay, generateToken)
+│       ├── controllers/ (auth, product, cart, order, payment, wishlist, emailVerification)
+│       ├── models/ (user, product, cart, order, emailOtp)
+│       ├── routes/ (auth, product, cart, order, wishlist, payment, email-verification)
+│       ├── middlewares/ (auth, error)
+│       └── utils/ (asyncHandler, ApiError, emailOtp, emailService)
 ├── frontend/
-│   ├── .gitignore
-│   ├── eslint.config.js
-│   ├── index.html
-│   ├── node_modules/
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── public/
-│   ├── README.md
 │   ├── src/
+│   │   ├── api/axios.js
+│   │   ├── components/navbar
+│   │   └── pages/home/{shop, wishlist, checkout, cart, orders}
 │   └── vite.config.js
-│
-├── Software requirement specification/
-├── .gitignore
-├── package.json
-└── package-lock.json
+└── README.md
 ```
 
 ---
 
-# ⚙️ Installation
+## ⚙️ Installation
 
-## 1. Clone Repository
-
+### 1. Clone
 ```bash
 git clone https://github.com/VijayMundargi/Kartify.git
-```
-
-```bash
 cd E-commerce\ project
 ```
 
----
-
-## 2. Install Dependencies
-
-### Backend
-
+### 2. Install Dependencies
 ```bash
-cd backend
-npm install
+cd backend && npm install
+cd ../frontend && npm install
 ```
 
-### Frontend
-
-```bash
-cd frontend
-npm install
-```
-
----
-
-# 🐳 Redis Setup (Required)
-
-Kartify uses **Redis** for caching and session-related operations.
-
-### On Windows Command Prompt
-
+### 🐳 Redis Setup (Required)
 ```bash
 docker run -d --name redis -p 6379:6379 redis:7
+docker ps # should show redis:7 Up
 ```
 
-### On PowerShell
-
-```bash
-docker run -d --name redis -p 6379:6379 redis:7
-```
-
----
-
-## If Redis image is not downloaded
-
-```bash
-docker pull redis:7
-```
-
-Then run:
-
-```bash
-docker run -d --name redis -p 6379:6379 redis:7
-```
-
----
-
-## Verify Redis Container
-
-```bash
-docker ps
-```
-
-You should see something similar to:
-
-```bash
-CONTAINER ID   IMAGE      STATUS
-xxxxxxxxxxxx   redis:7    Up
-```
-
----
-
-# 🔐 Environment Variables
-
-Create a `.env` file inside the **backend** folder.
-
-Example:
-
+### 🔐 Environment Variables — `backend/.env`
 ```env
 PORT=8000
-
 MONGODB_URI=your_mongodb_connection_string
-
 JWT_SECRET=your_jwt_secret
-
 NODE_ENV=development
 
 CLOUDINARY_CLOUD_NAME=your_cloud_name
-
 CLOUDINARY_API_KEY=your_api_key
-
 CLOUDINARY_API_SECRET=your_api_secret
 
 REDIS_URL=redis://localhost:6379
+
+# Razorpay
+RAZORPAY_KEY_ID=rzp_test_xxx
+RAZORPAY_KEY_SECRET=your_razorpay_secret
+
+# Email (Gmail App Password)
+EMAIL_USER=yourgmail@gmail.com
+EMAIL_PASS=your 16-char app password
+FRONTEND_URL=http://localhost:5173
 ```
 
 ---
 
-# ▶️ Run the Application
+## ▶️ Run
 
-## Backend
-
+**Backend**
 ```bash
 cd backend
-npm run dev
+npm run dev # http://localhost:8000
 ```
 
----
-
-## Frontend
-
+**Frontend**
 ```bash
 cd frontend
-npm run dev
-```
-
-Frontend
-
-```
-http://localhost:5173
-```
-
-Backend
-
-```
-http://localhost:8000
+npm run dev # http://localhost:5173
 ```
 
 ---
 
-# 📦 Current Modules
+## 📦 Current Modules
 
-- ✅ Authentication
-- ✅ Role Based Authorization
-- ✅ Product Management
-- ✅ Image Upload
+- ✅ User Registration
+- ✅ User Login
+- ✅ JWT Authentication
+- ✅ Role-Based Authorization
+- ✅ Password Hashing
+- ✅ Email Notifications
+- ✅ Email OTP Verification
+- ✅ Product CRUD
+- ✅ Multiple Image Upload
+- ✅ Cloudinary Integration
 - ✅ Shopping Cart
-- ✅ Checkout
+- ✅ Cart Quantity Management
+- ✅ Cart Persistence
+- ✅ Wishlist
 - ✅ Address Management
+- ✅ Checkout
+- ✅ Email Verification at Checkout
+- ✅ Razorpay Payment Gateway
+- ✅ UPI Payment
+- ✅ Card Payment
+- ✅ Payment Verification
 - ✅ Order Placement
 - ✅ Order Status Tracking
 - ✅ Customer Orders
@@ -349,82 +291,45 @@ http://localhost:8000
 
 ---
 
-# 🚧 Upcoming Features
+## 🚧 Upcoming Features
 
 The following features are planned for future releases:
 
-- ❤️ Wishlist
-- 💳 Razorpay Payment Gateway
 - ⭐ Product Reviews & Ratings
 - 🎟️ Coupon & Discount System
 - 📑 Invoice PDF Generation
-- 📧 Email Notifications
-- 🔍 Product Search & Filters
+- 🔍 Advanced Product Search
+- 🔎 Product Filters
 - 📄 Pagination
 - 📈 Admin Dashboard Analytics
 - 📊 Sales Reports
 - 🔔 Low Stock Notifications
 - 📱 Progressive Web App (PWA)
 - 🌙 Dark Mode
-- 📦 Order Details Page
+- 📦 Advanced Order Details
 - 🔄 Reorder Previous Orders
 - 🚚 Delivery Tracking
 - 💰 Refund & Return Management
+- 📧 Advanced Transactional Email Templates
+- 📊 Revenue Analytics
 
 ---
 
-# 📸 Screenshots
+## 🤝 Contributing
 
-Add screenshots of the following pages:
-
-- Home
-- Shop
-- Product Details
-- Cart
-- Checkout
-- My Orders
-- Admin Dashboard
-- Admin Products
-- Admin Orders
-- Login
-- Register
+1. Fork → `git checkout -b feature/your-feature`
+2. Commit → `git commit -m "feat: add your feature"`
+3. Push → `git push origin feature/your-feature`
+4. Open Pull Request
 
 ---
 
-# 🤝 Contributing
+## 📄 License
 
-1. Fork the repository
-
-2. Create a feature branch
-
-```bash
-git checkout -b feature/your-feature-name
-```
-
-3. Commit your changes
-
-```bash
-git commit -m "feat: add your feature"
-```
-
-4. Push the branch
-
-```bash
-git push origin feature/your-feature-name
-```
-
-5. Open a Pull Request
+Educational and portfolio purposes.
 
 ---
 
-# 📄 License
+## 👨‍💻 Author
 
-This project is developed for educational and portfolio purposes.
-
----
-
-# 👨‍💻 Author
-
-**Vijay Mundargi**
-
-If you like this project, don't forget to ⭐ star the repository!
+**Vijay Mundargi** — If you like this project, ⭐ star the repo!
