@@ -32,6 +32,8 @@ app.use("/api/order", orderRoutes);
 import wishlistRoutes from "./routes/wishlist.routes.js"
 app.use("/api/wishlist", wishlistRoutes);
 
+import paymentRoutes from "./routes/payment.routes.js";
+app.use("/api/payment", paymentRoutes);
 
 
 app.use(errorMiddleware);
