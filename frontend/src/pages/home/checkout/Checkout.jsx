@@ -644,6 +644,12 @@ const Checkout = () => {
   // Email capture - frontend fix for Order validation
   const [customerEmail, setCustomerEmail] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendTimer, setResendTimer] = useState(0);
 
   // Load Razorpay script once
   useEffect(() => {
@@ -700,18 +706,32 @@ const Checkout = () => {
   }, []);
 
   // Prefill email from localStorage + /auth/me (keeps it fresh even if localStorage stale)
+  // If already verified on backend, mark as verified (only once)
   useEffect(() => {
     try {
       const u = JSON.parse(localStorage.getItem("user") || "null");
       if (u?.email) setCustomerEmail(u.email);
+      if (u?.emailVerified) setOtpVerified(true);
     } catch {}
     API.get("/auth/me")
       .then((res) => {
         const dbEmail = res.data?.user?.email;
+        const dbVerified = res.data?.user?.emailVerified;
         if (dbEmail) setCustomerEmail((prev) => prev || dbEmail);
+        if (dbVerified) {
+          setOtpVerified(true);
+          setOtpSent(true);
+        }
       })
       .catch(() => {});
   }, []);
+
+  // Resend timer
+  useEffect(() => {
+    if (resendTimer <= 0) return;
+    const t = setTimeout(() => setResendTimer((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendTimer]);
 
   const handleDeleteAddress = async (id) => {
     try {
@@ -822,6 +842,55 @@ const Checkout = () => {
     toast.success("Address added for this order");
   };
 
+  const handleSendOtp = async () => {
+    const emailTrim = customerEmail.trim().toLowerCase();
+    if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+      setEmailError(emailTrim ? "Enter a valid email" : "Email is required");
+      toast.error(emailTrim ? "Please enter a valid email" : "Please enter your email");
+      return;
+    }
+    try {
+      setSendingOtp(true);
+      setEmailError("");
+      const { data } = await API.post("/email-verification/send-otp", { email: emailTrim });
+      if (data?.alreadyVerified) {
+        toast.success("Email already verified");
+        setOtpVerified(true);
+        setOtpSent(true);
+        return;
+      }
+      toast.success("OTP sent to " + emailTrim);
+      setOtpSent(true);
+      setResendTimer(60);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to send OTP");
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    const emailTrim = customerEmail.trim().toLowerCase();
+    if (!otp || otp.length !== 6) {
+      toast.error("Enter 6-digit OTP");
+      return;
+    }
+    try {
+      setVerifyingOtp(true);
+      const { data } = await API.post("/email-verification/verify-otp", { email: emailTrim, otp });
+      if (data?.alreadyVerified) {
+        toast.success("Email already verified");
+      } else {
+        toast.success("Email verified");
+      }
+      setOtpVerified(true);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Invalid or expired OTP");
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
   const getEffectiveAddress = () => {
     if (!useNewAddress && selectedAddressId) {
       return savedAddresses.find((item) => item._id === selectedAddressId) || emptyAddress;
@@ -845,6 +914,10 @@ const Checkout = () => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
         setEmailError("Enter a valid email");
         toast.error("Please enter a valid email");
+        return;
+      }
+      if (!otpVerified) {
+        toast.error("Please verify your email with OTP");
         return;
       }
       if (useNewAddress) {
@@ -907,6 +980,11 @@ const Checkout = () => {
       if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
         setEmailError(emailTrim ? "Enter a valid email" : "Email is required");
         toast.error(emailTrim ? "Please enter a valid email" : "Please enter your email");
+        setPlacing(false);
+        return;
+      }
+      if (!otpVerified) {
+        toast.error("Please verify your email with OTP before payment");
         setPlacing(false);
         return;
       }
@@ -991,6 +1069,11 @@ const Checkout = () => {
     if (!codEmailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(codEmailTrim)) {
       setEmailError(codEmailTrim ? "Enter a valid email" : "Email is required");
       toast.error(codEmailTrim ? "Please enter a valid email" : "Please enter your email");
+      setPlacing(false);
+      return;
+    }
+    if (!otpVerified) {
+      toast.error("Please verify your email with OTP");
       setPlacing(false);
       return;
     }
@@ -1226,32 +1309,78 @@ const Checkout = () => {
                         </div>
                       )}
 
-                      {/* Email capture - ensures customerEmail always sent */}
+                      {/* Email verification - OTP (only once) */}
                       <div className="mt-6 p-5 rounded-2xl border border-neutral-200 bg-white">
                         <label className="text-xs font-semibold text-neutral-700 mb-1.5 block flex items-center gap-1.5">
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16v16H4z" /><path d="M4 7l8 6 8-6" /></svg>
                           Email for order updates *
+                          {otpVerified && <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">✓ Verified</span>}
                         </label>
-                        <input
-                          type="email"
-                          value={customerEmail}
-                          onChange={(e) => {
-                            setCustomerEmail(e.target.value);
-                            if (emailError) setEmailError("");
-                          }}
-                          onBlur={() => {
-                            const v = customerEmail.trim();
-                            if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) setEmailError("Enter a valid email");
-                          }}
-                          placeholder="you@example.com"
-                          className={`w-full h-11 px-4 bg-white border rounded-xl text-sm placeholder:text-neutral-400 focus:outline-none focus:ring-4 transition ${
-                            emailError ? "border-red-300 focus:border-red-500 focus:ring-red-500/10" : "border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/5"
-                          }`}
-                        />
-                        {emailError ? (
-                          <p className="text-xs text-red-600 mt-1.5">{emailError}</p>
-                        ) : (
-                          <p className="text-[11px] text-neutral-500 mt-1.5">Receipt and updates will be sent here</p>
+                        <div className="flex gap-2">
+                          <input
+                            type="email"
+                            value={customerEmail}
+                            disabled={otpVerified}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              // if email changes after verified, reset verification (only once per email)
+                              if (otpVerified && v.trim().toLowerCase() !== customerEmail.trim().toLowerCase()) {
+                                setOtpVerified(false);
+                                setOtpSent(false);
+                                setOtp("");
+                              }
+                              setCustomerEmail(v);
+                              if (emailError) setEmailError("");
+                            }}
+                            onBlur={() => {
+                              const v = customerEmail.trim();
+                              if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) setEmailError("Enter a valid email");
+                            }}
+                            placeholder="you@example.com"
+                            className={`flex-1 h-11 px-4 bg-white border rounded-xl text-sm placeholder:text-neutral-400 focus:outline-none focus:ring-4 transition disabled:bg-neutral-50 disabled:text-neutral-500 ${
+                              emailError ? "border-red-300 focus:border-red-500 focus:ring-red-500/10" : otpVerified ? "border-emerald-300 focus:border-emerald-500 focus:ring-emerald-500/10" : "border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/5"
+                            }`}
+                          />
+                          {!otpVerified ? (
+                            <button
+                              type="button"
+                              onClick={handleSendOtp}
+                              disabled={sendingOtp || !customerEmail.trim() || !!emailError || (resendTimer > 0)}
+                              className="h-11 px-5 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap inline-flex items-center gap-1.5"
+                            >
+                              {sendingOtp ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : null}
+                              {resendTimer > 0 ? `Resend in ${resendTimer}s` : otpSent ? "Resend OTP" : "Send OTP"}
+                            </button>
+                          ) : (
+                            <span className="h-11 px-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold grid place-items-center">Verified</span>
+                          )}
+                        </div>
+                        {emailError ? <p className="text-xs text-red-600 mt-1.5">{emailError}</p> : !otpVerified ? <p className="text-[11px] text-neutral-500 mt-1.5">We&apos;ll send a 6-digit OTP to verify — required once per order</p> : <p className="text-[11px] text-emerald-600 mt-1.5">✓ Email verified — you can continue to payment</p>}
+                        {otpSent && !otpVerified && (
+                          <div className="mt-4 p-4 rounded-xl bg-neutral-50 border border-neutral-200">
+                            <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Enter OTP *</label>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                value={otp}
+                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                                placeholder="6-digit code"
+                                className="flex-1 h-11 px-4 bg-white border border-neutral-200 rounded-xl text-sm tracking-[0.3em] text-center font-mono placeholder:tracking-normal focus:outline-none focus:border-neutral-900 focus:ring-4 focus:ring-neutral-900/5"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleVerifyOtp}
+                                disabled={verifyingOtp || otp.length !== 6}
+                                className="h-11 px-6 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition inline-flex items-center gap-1.5"
+                              >
+                                {verifyingOtp ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : null}
+                                Verify
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-neutral-500 mt-2">OTP valid for 5 minutes • Check spam folder</p>
+                          </div>
                         )}
                       </div>
                     </>

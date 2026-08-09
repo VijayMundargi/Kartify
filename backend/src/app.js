@@ -35,6 +35,9 @@ app.use("/api/wishlist", wishlistRoutes);
 import paymentRoutes from "./routes/payment.routes.js";
 app.use("/api/payment", paymentRoutes);
 
+import emailVerificationRoutes from "./routes/emailVerification.routes.js";
+app.use("/api/email-verification",emailVerificationRoutes);
+
 
 app.use(errorMiddleware);
 
