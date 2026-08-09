@@ -26,11 +26,12 @@ const formatPrice = (value) => {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
 };
 
-/* -------------------------------------------------
- * Single ProductCard - uses WishlistContext
- * The old `const [wish, setWish] = useState(false)` version
- * has been deleted - DO NOT re-add it.
- * ------------------------------------------------- */
+/**
+ * Render a product card with pricing, stock status, quick-view access, and wishlist controls.
+ * @param {Object} product - The product displayed by the card.
+ * @param {Function} onQuickView - Callback invoked when the card is selected.
+ * @param {number} index - The card's position, used to stagger its entrance animation.
+ */
 function ProductCard({ product, onQuickView, index }) {
   const navigate = useNavigate();
   const { isWishlisted, toggleWishlist } = useWishlist();

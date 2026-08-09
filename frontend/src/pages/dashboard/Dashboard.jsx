@@ -18,6 +18,17 @@ import {
   PieChart as PieIcon,
 } from "lucide-react";
 
+/**
+ * Render a dashboard metric card with optional loading and trend states.
+ * @param {Object} props - The card configuration.
+ * @param {string} props.label - The metric label.
+ * @param {*} props.value - The metric value.
+ * @param {string} [props.sub] - Optional supporting trend text.
+ * @param {React.ComponentType} props.icon - The metric icon component.
+ * @param {boolean} [props.loading] - Whether to display a loading placeholder.
+ * @param {string} props.accent - CSS classes for the icon accent styling.
+ * @returns {JSX.Element} The rendered metric card.
+ */
 function StatCard({ label, value, sub, icon: Icon, loading, accent }) {
   return (
     <div className="bg-white rounded-[24px] border border-neutral-200 p-5 hover:border-neutral-300 hover:shadow-sm transition">
@@ -51,6 +62,12 @@ const statusStyles = {
   confirmed: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200",
 };
 
+/**
+ * Render a revenue trend chart or an appropriate loading or empty state.
+ * @param {number[]} data - Revenue values ordered by day.
+ * @param {boolean} loading - Whether to display the loading placeholder.
+ * @returns {JSX.Element} The rendered chart or state placeholder.
+ */
 function RevenueSparkline({ data, loading }) {
   if (loading) return <div className="h-[140px] bg-neutral-100 rounded-xl animate-pulse" />;
   if (!data || data.length === 0) return <div className="h-[140px] grid place-items-center text-sm text-neutral-400 border border-dashed rounded-xl">No revenue data yet</div>;
@@ -94,6 +111,12 @@ function RevenueSparkline({ data, loading }) {
   );
 }
 
+/**
+ * Visualizes order counts by status in a donut chart with totals and percentages.
+ * @param {Object} props - Component properties.
+ * @param {Array<Object>} props.data - Order-status entries containing `label` and `value` fields.
+ * @param {boolean} props.loading - Whether to display the loading placeholder.
+ */
 function StatusDonut({ data, loading }) {
   if (loading) return <div className="h-[180px] bg-neutral-100 rounded-xl animate-pulse" />;
   if (!data || data.length === 0 || data.every((d) => d.value === 0))
@@ -139,6 +162,12 @@ function StatusDonut({ data, loading }) {
   );
 }
 
+/**
+ * Displays weekly values as proportional bars with labels and hover details.
+ * @param {Array<{label: string, value: number}>} data - Weekly values to display.
+ * @param {boolean} loading - Whether to show the loading state.
+ * @returns {JSX.Element} The weekly bar chart, loading placeholder, or empty state.
+ */
 function WeeklyBars({ data, loading }) {
   if (loading) return <div className="h-[160px] bg-neutral-100 rounded-xl animate-pulse" />;
   if (!data || data.length === 0) return <div className="h-[160px] grid place-items-center text-sm text-neutral-400 border border-dashed rounded-xl">No weekly data</div>;
@@ -161,6 +190,13 @@ function WeeklyBars({ data, loading }) {
   );
 }
 
+/**
+ * Displays detailed information for a selected order in a dismissible modal.
+ * @param {Object|null} order - The order whose details should be displayed.
+ * @param {boolean} open - Whether the modal is visible.
+ * @param {Function} onClose - Callback invoked when the modal is dismissed.
+ * @returns {JSX.Element|null} The order details modal, or `null` when closed or no order is selected.
+ */
 function OrderModal({ order, open, onClose }) {
   if (!open || !order) return null;
   const status = (order.status || order.orderStatus || "").toLowerCase();
@@ -219,6 +255,9 @@ function OrderModal({ order, open, onClose }) {
   );
 }
 
+/**
+ * Render the admin dashboard with summary metrics, order visualizations, insights, and recent-order status.
+ */
 export default function Dashboard() {
   // TODO: Add backend later — replace with API calls when ready
   // import API from "../../api/axios";

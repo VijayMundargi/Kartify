@@ -23,7 +23,12 @@ const SEARCH_DEBOUNCE_MS = 300;
 const STAGGER_MAX = 12;
 const STAGGER_STEP_MS = 40;
 
-// ── Single Reusable Quick View Modal ──
+/**
+ * Display a product quick-view modal with product details, quantity controls, and cart actions.
+ * @param {Object|null} product - The product to display.
+ * @param {boolean} open - Whether the modal is visible.
+ * @param {Function} onClose - Callback invoked when the modal closes.
+ */
 function QuickViewModal({ product, open, onClose }) {
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
@@ -172,6 +177,10 @@ function ProductSkeleton() {
   );
 }
 
+/**
+ * Displays an error message with an option to retry the failed operation.
+ * @param {Function} onRetry - Callback invoked when the user clicks the retry button.
+ */
 function ErrorState({ onRetry }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center bg-white rounded-[24px] border border-neutral-200">
@@ -187,6 +196,12 @@ function ErrorState({ onRetry }) {
   );
 }
 
+/**
+ * Displays a message for an empty product result and provides a link to the shop.
+ * @param {Object} props - Component properties.
+ * @param {string} [props.search] - Search term associated with the empty result.
+ * @returns {JSX.Element} The empty product state.
+ */
 function EmptyState({ search }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center bg-white rounded-[24px] border border-dashed border-neutral-200">
@@ -202,6 +217,12 @@ function EmptyState({ search }) {
   );
 }
 
+/**
+ * Renders a product card with product details, stock status, wishlist controls, and quick-view access.
+ * @param {Object} product - The product displayed by the card.
+ * @param {Function} onQuickView - Callback invoked when the card requests a product quick view.
+ * @param {number} index - The card's position, used to stagger its entrance animation.
+ */
 function ProductCard({ product, onQuickView, index }) {
   const [wish, setWish] = useState(false);
   return (
@@ -249,6 +270,9 @@ function ProductCard({ product, onQuickView, index }) {
   );
 }
 
+/**
+ * Render the product discovery home page with search, category filters, product results, and quick-view interactions.
+ */
 export default function Home() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");

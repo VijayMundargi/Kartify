@@ -5,6 +5,10 @@ import Navbar from "../../../components/navbar/Navbar";
 import toast from "react-hot-toast";
 import { ArrowLeft, Save, Upload, Pencil } from "lucide-react";
 
+/**
+ * Renders the product editing page for the selected product.
+ * @returns {JSX.Element} The product editing interface.
+ */
 export default function EditProduct() {
   const { id } = useParams();
   const navigate = useNavigate();

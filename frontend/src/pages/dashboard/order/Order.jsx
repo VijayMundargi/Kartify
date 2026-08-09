@@ -34,7 +34,12 @@ const statusStyles = {
   Cancelled: "bg-red-50 text-red-700 border-red-200",
 };
 
-// ── SINGLE MODAL for order details ──
+/**
+ * Displays detailed information for a selected order in a modal.
+ * @param {Object} order - The order to display.
+ * @param {boolean} open - Whether the modal is visible.
+ * @param {Function} onClose - Callback invoked when the modal is closed.
+ */
 function OrderDetailsModal({ order, open, onClose }) {
   useEffect(() => {
     if (open) document.body.style.overflow = "hidden";
@@ -119,6 +124,10 @@ function OrderDetailsModal({ order, open, onClose }) {
   );
 }
 
+/**
+ * Renders the order management page with filtering, status updates, and order details.
+ * @returns {JSX.Element} The order management interface.
+ */
 export default function Order() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);

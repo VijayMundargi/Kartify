@@ -5,6 +5,9 @@ import Navbar from "../../../components/navbar/Navbar";
 import toast from "react-hot-toast";
 import { Search, Plus, Pencil, Trash2, Package, IndianRupee, AlertTriangle, Boxes } from "lucide-react";
 
+/**
+ * Displays an admin dashboard for viewing, searching, and managing products.
+ */
 export default function Product() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);

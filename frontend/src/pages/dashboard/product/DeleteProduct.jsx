@@ -5,6 +5,9 @@ import Navbar from "../../../components/navbar/Navbar";
 import toast from "react-hot-toast";
 import { ArrowLeft, AlertTriangle, Trash2, X } from "lucide-react";
 
+/**
+ * Renders the admin interface for reviewing and permanently deleting a product.
+ */
 export default function DeleteProduct() {
   const { id } = useParams();
   const navigate = useNavigate();

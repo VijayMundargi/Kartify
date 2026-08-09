@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import API from "../../../api/axios";
 import Navbar from "../../../components/navbar/Navbar";
-import { useWishlist } from "./WishlistContext"; // FIX: was missing entirely
+import { useWishlist } from "./WishlistContext"; /**
+ * Displays and manages the authenticated user's wishlist.
+ */
 
 function Wishlist() {
   const navigate = useNavigate();
