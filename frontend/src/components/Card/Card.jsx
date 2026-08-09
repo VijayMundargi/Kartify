@@ -1,49 +1,120 @@
-import React, { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import API from "../../api/axios"; // Change path if needed
+
+import API from "../../api/axios.js";
+import { useWishlist } from "../pages/home/wishlist/WishlistContext.jsx";
+
+const STOCK = {
+  LOW: 4,
+  HEALTHY: 6,
+};
+
+function getStockStatus(stock) {
+  if (stock > STOCK.HEALTHY) {
+    return {
+      label: `In Stock (${stock})`,
+      className: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+    };
+  }
+
+  if (stock >= STOCK.LOW) {
+    return {
+      label: `Low Stock (${stock})`,
+      className: "bg-amber-50 text-amber-700 ring-amber-600/20",
+    };
+  }
+
+  if (stock > 0) {
+    return {
+      label: `Only ${stock} Left`,
+      className: "bg-red-50 text-red-700 ring-red-600/20",
+    };
+  }
+
+  return {
+    label: "Out of Stock",
+    className: "bg-neutral-100 text-neutral-500 ring-neutral-500/20",
+  };
+}
 
 function Card({ product }) {
   const navigate = useNavigate();
 
+  // ONLY ONE useWishlist()
+  const { isWishlisted, toggleWishlist } = useWishlist();
+
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
   const [adding, setAdding] = useState(false);
 
-  const user = JSON.parse(localStorage.getItem("user"));
   const token = localStorage.getItem("token");
 
+  let user = null;
+  try {
+    user = JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    user = null;
+  }
+
   const isAdmin = user?.role === "admin";
+  const productId = product?._id;
+  const isOutOfStock = product?.stock === 0;
 
-  const stockStatus =
-    product.stock > 6
-      ? {
-          label: `In Stock (${product.stock})`,
-          className: "bg-emerald-50 text-emerald-700",
-        }
-      : product.stock >= 4
-      ? {
-          label: `Low Stock (${product.stock})`,
-          className: "bg-amber-50 text-amber-700",
-        }
-      : product.stock > 0
-      ? {
-          label: `Only ${product.stock} Left`,
-          className: "bg-red-50 text-red-700",
-        }
-      : {
-          label: "Out of Stock",
-          className: "bg-neutral-100 text-neutral-500",
-        };
+  const stockStatus = useMemo(
+    () => getStockStatus(product?.stock ?? 0),
+    [product?.stock]
+  );
 
-  const handleDelete = (e) => {
+  const wishlisted = isWishlisted(productId);
+
+  // =====================================================
+  // WISHLIST (logs removed, uses API directly to stay in sync with backend)
+  // =====================================================
+  const handleWishlist = async (e) => {
+    e.preventDefault();
     e.stopPropagation();
 
-    if (window.confirm(`Delete "${product.name}"?`)) {
-      navigate(`/admin/products/delete/${product._id}`);
+    if (!token) {
+      toast.error("Please login first");
+      navigate("/login");
+      return;
+    }
+
+    if (!productId) {
+      toast.error("Product ID missing");
+      return;
+    }
+
+    if (wishlistLoading) return;
+
+    try {
+      setWishlistLoading(true);
+
+      const response = await API.put(`/wishlist/${productId}`);
+
+      const newState = response.data?.isWishlisted;
+
+      // Keep context in sync if you prefer context-driven state, uncomment:
+      // await toggleWishlist(productId);
+
+      toast.success(newState ? "Added to wishlist" : "Removed from wishlist");
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Wishlist request failed"
+      );
+    } finally {
+      setWishlistLoading(false);
     }
   };
 
-  const handleAddToCart = async () => {
+  // =====================================================
+  // CART
+  // =====================================================
+  const handleAddToCart = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
     if (!token) {
       toast.error("Please login first");
       navigate("/login");
@@ -52,16 +123,14 @@ function Card({ product }) {
 
     try {
       setAdding(true);
-
       const { data } = await API.post("/cart/add", {
-        productId: product._id,
+        productId,
         quantity: 1,
       });
-
-      toast.success(data.message || "Added to Cart");
-    } catch (err) {
+      toast.success(data?.message || "Added to cart");
+    } catch (error) {
       toast.error(
-        err.response?.data?.message || "Failed to add to cart"
+        error?.response?.data?.message || "Failed to add to cart"
       );
     } finally {
       setAdding(false);
@@ -69,101 +138,88 @@ function Card({ product }) {
   };
 
   return (
-    <div className="group bg-white rounded-2xl border border-neutral-200 overflow-hidden hover:border-neutral-300 hover:shadow-lg transition duration-300">
-
-      {/* Image */}
-
-      <div className="relative aspect-square bg-neutral-100 overflow-hidden">
-
+    <article className="group overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+      {/* IMAGE */}
+      <div className="relative h-80 bg-neutral-100">
         {!imgLoaded && (
           <div className="absolute inset-0 animate-pulse bg-neutral-200" />
         )}
 
         <img
-          src={product.images?.[0]?.url || "/placeholder.png"}
-          alt={product.name}
+          src={product?.images?.[0]?.url || "/placeholder.png"}
+          alt={product?.name || "Product"}
+          loading="lazy"
           onLoad={() => setImgLoaded(true)}
-          className={`w-full h-full object-cover transition duration-500 group-hover:scale-105 ${
+          className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${
             imgLoaded ? "opacity-100" : "opacity-0"
           }`}
         />
 
+        {/* STOCK */}
         <span
-          className={`absolute top-3 left-3 text-xs font-medium px-3 py-1 rounded-full ${stockStatus.className}`}
+          className={`absolute left-3 top-3 z-20 rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${stockStatus.className}`}
         >
           {stockStatus.label}
         </span>
 
+        {/* HEART BUTTON */}
+        {!isAdmin && (
+          <button
+            type="button"
+            onClick={handleWishlist}
+            disabled={wishlistLoading}
+            aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+            className="absolute right-4 top-4 z-[9999] flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-white shadow-lg hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {wishlistLoading ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <span
+                className={`text-2xl ${
+                  wishlisted ? "text-red-500" : "text-neutral-600"
+                }`}
+              >
+                {wishlisted ? "♥" : "♡"}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
-      {/* Details */}
-
+      {/* DETAILS */}
       <div className="p-4">
-
-        <h2 className="font-semibold text-lg text-neutral-900 truncate">
-          {product.name}
+        <h2 className="truncate text-lg font-semibold text-neutral-900">
+          {product?.name}
         </h2>
 
-        <p className="text-sm text-neutral-500 mt-2 line-clamp-2 min-h-[40px]">
-          {product.description}
+        <p className="mt-2 line-clamp-2 text-sm text-neutral-500">
+          {product?.description}
         </p>
 
-        <h3 className="mt-3 text-2xl font-bold text-neutral-900">
-          ₹{product.price}
-        </h3>
+        <p className="mt-3 text-2xl font-bold text-neutral-900">
+          ₹{Number(product?.price || 0).toLocaleString("en-IN")}
+        </p>
 
-        <div className="flex gap-2 mt-5">
+        <div className="mt-5 flex gap-2">
+          <button
+            type="button"
+            className="btn btn-neutral flex-1"
+            disabled={isOutOfStock || adding}
+            onClick={handleAddToCart}
+          >
+            {adding ? "Adding..." : isOutOfStock ? "Out of Stock" : "Add to Cart"}
+          </button>
 
-          {isAdmin ? (
-            <>
-              <button
-                className="flex-1 btn btn-warning"
-                onClick={() =>
-                  navigate(`/admin/products/edit/${product._id}`)
-                }
-              >
-                Edit
-              </button>
-
-              <button
-                className="flex-1 btn btn-error"
-                onClick={handleDelete}
-              >
-                Delete
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                className="flex-1 btn btn-neutral"
-                disabled={product.stock === 0 || adding}
-                onClick={handleAddToCart}
-              >
-                {adding ? (
-                  <span className="loading loading-spinner loading-xs"></span>
-                ) : product.stock === 0 ? (
-                  "Out of Stock"
-                ) : (
-                  "Add to Cart"
-                )}
-              </button>
-
-              <button
-                className="btn btn-outline"
-                onClick={() =>
-                  navigate(`/product/${product._id}`)
-                }
-              >
-                View
-              </button>
-            </>
-          )}
-
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => navigate(`/product/${productId}`)}
+          >
+            View
+          </button>
         </div>
-
       </div>
-
-    </div>
+    </article>
   );
 }
 

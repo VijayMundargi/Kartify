@@ -24,17 +24,11 @@ const orderItemSchema = new mongoose.Schema(
 const shippingAddressSchema = new mongoose.Schema(
   {
     fullName: String,
-
     phone: String,
-
     addressLine1: String,
-
     addressLine2: String,
-
     city: String,
-
     state: String,
-
     postalCode: String,
 
     country: {
@@ -53,6 +47,14 @@ const orderSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Customer email used for invoice
+    customerEmail: {
+      type: String,
+      required: true,
+      lowercase: true,
+      trim: true,
+    },
+
     items: [orderItemSchema],
 
     shippingAddress: shippingAddressSchema,
@@ -69,6 +71,22 @@ const orderSchema = new mongoose.Schema(
       default: "Pending",
     },
 
+    // Razorpay information
+    razorpayOrderId: {
+      type: String,
+      default: null,
+    },
+
+    razorpayPaymentId: {
+      type: String,
+      default: null,
+    },
+
+    razorpaySignature: {
+      type: String,
+      default: null,
+    },
+
     orderStatus: {
       type: String,
       enum: [
@@ -82,14 +100,20 @@ const orderSchema = new mongoose.Schema(
       default: "Pending",
     },
 
-    subtotal: Number,
+    subtotal: {
+      type: Number,
+      required: true,
+    },
 
     shippingCharge: {
       type: Number,
       default: 0,
     },
 
-    totalAmount: Number,
+    totalAmount: {
+      type: Number,
+      required: true,
+    },
   },
   {
     timestamps: true,
