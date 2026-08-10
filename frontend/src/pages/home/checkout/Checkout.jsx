@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Navbar from "../../../components/navbar/Navbar";
+import Navbar from "../../../components/navbar/Navbar.jsx";
 import toast from "react-hot-toast";
 import API from "../../../api/axios.js";
 import {
   MapPin,
-  CreditCard,
-  Smartphone,
   Wallet,
+  Smartphone,
+  CreditCard,
   Package,
   Truck,
   ShieldCheck,
@@ -17,7 +17,6 @@ import {
   Trash2,
   X,
   Check,
-  ShoppingBag,
   Home,
   LocateFixed,
 } from "lucide-react";
@@ -25,10 +24,6 @@ import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useNavigate } from "react-router-dom";
-
-/* -------------------------------------------------------------------------- */
-/* Constants                                                                  */
-/* -------------------------------------------------------------------------- */
 
 const DEFAULT_MAP_CENTER = [12.9716, 77.5946];
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org";
@@ -48,21 +43,17 @@ const emptyAddress = {
 };
 
 const PAYMENT_METHODS = [
-  { value: "COD", label: "Cash on Delivery", desc: "Pay when delivered", icon: Wallet },
-  { value: "UPI", label: "UPI", desc: "GPay, PhonePe, Paytm", icon: Smartphone },
-  { value: "CARD", label: "Credit / Debit Card", desc: "Visa, Mastercard, Rupay", icon: CreditCard },
+  { value: "COD", label: "Cash on Delivery", desc: "Pay on delivery", icon: Wallet },
+  { value: "UPI", label: "UPI & Wallets", desc: "GPay, PhonePe, Paytm", icon: Smartphone },
+  { value: "CARD", label: "Card Payment", desc: "Visa, Mastercard, Rupay", icon: CreditCard },
 ];
 
 const LOCATION_FIELDS = new Set(["street", "city", "state", "pincode", "country"]);
 
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                    */
-/* -------------------------------------------------------------------------- */
-
 const toNullableNumber = (value) => {
   if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 };
 
 const hasCoordinates = (value) => {
@@ -79,11 +70,7 @@ const getLocationPayload = (address) => {
   const latitude = toNullableNumber(address?.latitude);
   const longitude = toNullableNumber(address?.longitude);
   if (latitude === null || longitude === null) return {};
-  return {
-    latitude,
-    longitude,
-    location: { type: "Point", coordinates: [longitude, latitude] },
-  };
+  return { latitude, longitude, location: { type: "Point", coordinates: [longitude, latitude] } };
 };
 
 const mapCartToItems = (cartDoc) => {
@@ -107,10 +94,10 @@ const mapSavedAddress = (doc) => {
     _id: doc._id || doc.id,
     fullName: doc.fullName || "",
     phone: doc.phone || "",
-    street: doc.addressLine1 || "",
+    street: doc.addressLine1 || doc.addressLine2 || doc.street || "",
     city: doc.city || "",
     state: doc.state || "",
-    pincode: doc.postalCode || "",
+    pincode: doc.postalCode || doc.pincode || "",
     country: doc.country || "India",
     isDefault: Boolean(doc.isDefault),
     latitude,
@@ -119,21 +106,17 @@ const mapSavedAddress = (doc) => {
   };
 };
 
-/* -------------------------------------------------------------------------- */
-/* Nominatim API Helpers                                                      */
-/* -------------------------------------------------------------------------- */
-
 const fetchNominatim = async (endpoint, params, signal) => {
   const url = new URL(`${NOMINATIM_URL}/${endpoint}`);
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
   });
-  const response = await fetch(url.toString(), {
+  const res = await fetch(url.toString(), {
     signal,
     headers: { Accept: "application/json", "Accept-Language": "en-IN,en" },
   });
-  if (!response.ok) throw new Error("Location service unavailable");
-  return response.json();
+  if (!res.ok) throw new Error("Location service unavailable");
+  return res.json();
 };
 
 const searchNominatim = (query, signal) => {
@@ -145,18 +128,12 @@ const reverseNominatim = (latitude, longitude, signal) => {
 };
 
 const mapNominatimResultToAddress = (result, currentAddress) => {
-  const resultAddress = result?.address || {};
-  const street = [
-    resultAddress.house_number,
-    resultAddress.road || resultAddress.pedestrian || resultAddress.footway || resultAddress.path,
-    resultAddress.neighbourhood || resultAddress.suburb,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const city = resultAddress.city || resultAddress.town || resultAddress.village || resultAddress.municipality || resultAddress.county || "";
-  const state = resultAddress.state || resultAddress.state_district || "";
-  const pincode = resultAddress.postcode || "";
-  const country = resultAddress.country || currentAddress.country || "India";
+  const a = result?.address || {};
+  const street = [a.house_number, a.road || a.pedestrian || a.footway || a.path, a.neighbourhood || a.suburb].filter(Boolean).join(", ");
+  const city = a.city || a.town || a.village || a.municipality || a.county || "";
+  const state = a.state || a.state_district || "";
+  const pincode = a.postcode || "";
+  const country = a.country || currentAddress.country || "India";
   return {
     ...currentAddress,
     street: street || currentAddress.street || "",
@@ -170,75 +147,30 @@ const mapNominatimResultToAddress = (result, currentAddress) => {
   };
 };
 
-/* -------------------------------------------------------------------------- */
-/* Read-only Leaflet Map                                                      */
-/* -------------------------------------------------------------------------- */
-
 const mapPinIcon = L.divIcon({
-  className: "custom-location-marker",
-  html: `
-    <div style="
-      width: 32px;
-      height: 32px;
-      background: #171717;
-      border: 3px solid white;
-      border-radius: 50% 50% 50% 0;
-      transform: rotate(-45deg);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    ">
-      <div style="
-        width: 8px;
-        height: 8px;
-        background: white;
-        border-radius: 50%;
-      "></div>
-    </div>
-  `,
-  iconSize: [32, 42],
-  iconAnchor: [16, 42],
+  className: "custom-marker",
+  html: `<div style="width:28px;height:28px;background:#111827;border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,0.2);display:flex;align-items:center;justify-content:center"><div style="width:6px;height:6px;background:white;border-radius:50%"></div></div>`,
+  iconSize: [28, 36],
+  iconAnchor: [14, 36],
 });
 
 function RecenterMap({ center, zoom }) {
   const map = useMap();
-  const latitude = center[0];
-  const longitude = center[1];
-  useEffect(() => {
-    map.flyTo([latitude, longitude], zoom, { duration: 0.6 });
-  }, [map, latitude, longitude, zoom]);
+  useEffect(() => { map.flyTo(center, zoom, { duration: 0.5 }); }, [map, center, zoom]);
   return null;
 }
 
 function AddressMap({ center, hasLocation }) {
   return (
-    <div className="w-full h-[260px] rounded-2xl overflow-hidden border border-neutral-200">
-      <MapContainer
-        center={center}
-        zoom={hasLocation ? 16 : 11}
-        scrollWheelZoom={false}
-        dragging={false}
-        doubleClickZoom={false}
-        touchZoom={false}
-        keyboard={false}
-        zoomControl={false}
-        className="h-full w-full"
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <RecenterMap center={center} zoom={hasLocation ? 16 : 11} />
+    <div className="h-[240px] w-full overflow-hidden rounded-md border border-gray-200">
+      <MapContainer center={center} zoom={hasLocation ? 15 : 11} scrollWheelZoom={false} dragging={false} doubleClickZoom={false} zoomControl={false} className="h-full w-full">
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" />
+        <RecenterMap center={center} zoom={hasLocation ? 15 : 11} />
         {hasLocation && <Marker position={center} icon={mapPinIcon} />}
       </MapContainer>
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Address Modal                                                               */
-/* -------------------------------------------------------------------------- */
 
 function AddressModal({ open, onClose, address, setAddress, errors, setErrors, onSave, saving, isEdit }) {
   const [locationQuery, setLocationQuery] = useState("");
@@ -259,172 +191,92 @@ function AddressModal({ open, onClose, address, setAddress, errors, setErrors, o
 
   useEffect(() => {
     if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const previousFocusedElement = document.activeElement;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    const prevOverflow = document.body.style.overflow;
+    const prevActive = document.activeElement;
     document.body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current?.();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusableElements = dialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
-      if (!focusableElements?.length) return;
-      const firstElement = focusableElements[0];
-      const lastElement = focusableElements[focusableElements.length - 1];
-      if (event.shiftKey && document.activeElement === firstElement) {
-        event.preventDefault();
-        lastElement.focus();
-      }
-      if (!event.shiftKey && document.activeElement === lastElement) {
-        event.preventDefault();
-        firstElement.focus();
-      }
+    const handler = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); onCloseRef.current?.(); return; }
+      if (e.key !== "Tab") return;
+      const nodes = dialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      if (!nodes?.length) return;
+      const first = nodes[0]; const last = nodes[nodes.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
-    document.addEventListener("keydown", handleKeyDown);
-    const animationFrame = window.requestAnimationFrame(() => closeButtonRef.current?.focus());
-    return () => {
-      window.cancelAnimationFrame(animationFrame);
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
-      document.removeEventListener("keydown", handleKeyDown);
-      previousFocusedElement?.focus?.();
-    };
+    document.addEventListener("keydown", handler);
+    const raf = requestAnimationFrame(() => closeButtonRef.current?.focus());
+    return () => { cancelAnimationFrame(raf); document.body.style.overflow = prevOverflow; document.removeEventListener("keydown", handler); prevActive?.focus?.(); };
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     skipSearchRef.current = true;
     setLocationQuery(address.formattedAddress || addressToSearchText(address));
-    setSearchResults([]);
-    setGeocodeError("");
+    setSearchResults([]); setGeocodeError("");
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    if (skipSearchRef.current) {
-      skipSearchRef.current = false;
-      return;
-    }
-    const query = locationQuery.trim();
-    if (query.length < 3) {
-      setSearchResults([]);
-      setSearching(false);
-      return;
-    }
+    if (skipSearchRef.current) { skipSearchRef.current = false; return; }
+    const q = locationQuery.trim();
+    if (q.length < 3) { setSearchResults([]); setSearching(false); return; }
     let controller;
-    const timeout = window.setTimeout(async () => {
+    const t = setTimeout(async () => {
       controller = new AbortController();
       setSearching(true);
       try {
-        const results = await searchNominatim(query, controller.signal);
+        const results = await searchNominatim(q, controller.signal);
         if (!controller.signal.aborted) setSearchResults(Array.isArray(results) ? results : []);
-      } catch (error) {
-        if (error.name !== "AbortError") setSearchResults([]);
-      } finally {
-        if (!controller.signal.aborted) setSearching(false);
-      }
-    }, 700);
-    return () => {
-      window.clearTimeout(timeout);
-      controller?.abort();
-    };
+      } catch (err) { if (err.name !== "AbortError") setSearchResults([]); }
+      finally { if (!controller.signal.aborted) setSearching(false); }
+    }, 600);
+    return () => { clearTimeout(t); controller?.abort(); };
   }, [locationQuery, open]);
 
-  const inputClass = (field) => {
-    return `w-full h-11 px-4 bg-white border rounded-xl text-sm placeholder:text-neutral-400 focus:outline-none focus:ring-4 transition ${
-      errors[field] ? "border-red-300 focus:border-red-500 focus:ring-red-500/10" : "border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/5"
-    }`;
-  };
+  const inputClass = (field) => `h-10 w-full rounded-md border bg-white px-3 text-sm focus:outline-none focus:ring-1 ${errors[field] ? "border-red-300 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-gray-900 focus:ring-gray-900"}`;
 
-  const handleChange = (event) => {
-    const { name, value, type, checked } = event.target;
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
     const nextValue = type === "checkbox" ? checked : value;
-    const isLocationField = LOCATION_FIELDS.has(name);
-    setAddress((previousAddress) => ({
-      ...previousAddress,
-      [name]: nextValue,
-      ...(isLocationField ? { latitude: null, longitude: null, formattedAddress: "" } : {}),
-    }));
-    if (isLocationField) {
-      setLocationQuery("");
-      setSearchResults([]);
-    }
-    if (errors[name]) {
-      setErrors((previousErrors) => {
-        const nextErrors = { ...previousErrors };
-        delete nextErrors[name];
-        return nextErrors;
-      });
-    }
+    const isLoc = LOCATION_FIELDS.has(name);
+    setAddress((prev) => ({ ...prev, [name]: nextValue, ...(isLoc ? { latitude: null, longitude: null, formattedAddress: "" } : {}) }));
+    if (isLoc) { setLocationQuery(""); setSearchResults([]); }
+    if (errors[name]) { setErrors((prev) => { const n = { ...prev }; delete n[name]; return n; }); }
   };
 
-  const handleSelectSearchResult = (result) => {
+  const handleSelectResult = (result) => {
     skipSearchRef.current = true;
-    const nextAddress = mapNominatimResultToAddress(result, address);
-    setAddress(nextAddress);
+    setAddress(mapNominatimResultToAddress(result, address));
     setLocationQuery(result.display_name || "");
-    setSearchResults([]);
-    setGeocodeError("");
-    setErrors((previousErrors) => {
-      const nextErrors = { ...previousErrors };
-      ["street", "city", "state", "pincode"].forEach((field) => delete nextErrors[field]);
-      return nextErrors;
-    });
+    setSearchResults([]); setGeocodeError("");
+    setErrors((prev) => { const n = { ...prev }; ["street", "city", "state", "pincode"].forEach((f) => delete n[f]); return n; });
   };
 
-  const handleCoordinatePick = async (latitude, longitude) => {
-    const nextLatitude = toNullableNumber(latitude);
-    const nextLongitude = toNullableNumber(longitude);
-    if (nextLatitude === null || nextLongitude === null) return;
+  const handleCoordinatePick = async (lat, lng) => {
+    const nLat = toNullableNumber(lat); const nLng = toNullableNumber(lng);
+    if (nLat === null || nLng === null) return;
     reverseControllerRef.current?.abort();
     const controller = new AbortController();
     reverseControllerRef.current = controller;
-    setGeocodeError("");
-    setReverseLoading(true);
-    setAddress((previousAddress) => ({ ...previousAddress, latitude: nextLatitude, longitude: nextLongitude }));
+    setReverseLoading(true); setGeocodeError("");
+    setAddress((prev) => ({ ...prev, latitude: nLat, longitude: nLng }));
     try {
-      const result = await reverseNominatim(nextLatitude, nextLongitude, controller.signal);
-      if (controller.signal.aborted) return;
-      if (result) {
+      const result = await reverseNominatim(nLat, nLng, controller.signal);
+      if (!controller.signal.aborted && result) {
         skipSearchRef.current = true;
-        setAddress((previousAddress) => mapNominatimResultToAddress(result, previousAddress));
+        setAddress((prev) => mapNominatimResultToAddress(result, prev));
         setLocationQuery(result.display_name || "");
-        setErrors((previousErrors) => {
-          const nextErrors = { ...previousErrors };
-          ["street", "city", "state", "pincode"].forEach((field) => delete nextErrors[field]);
-          return nextErrors;
-        });
       }
-    } catch (error) {
-      if (error.name !== "AbortError") setGeocodeError("Location found, but address details could not be fetched. Please check the fields manually.");
-    } finally {
-      if (!controller.signal.aborted) setReverseLoading(false);
-    }
+    } catch (err) { if (err.name !== "AbortError") setGeocodeError("Could not fetch address details"); }
+    finally { if (!controller.signal.aborted) setReverseLoading(false); }
   };
 
   const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      toast.error("Location services are not supported by this browser");
-      return;
-    }
+    if (!navigator.geolocation) { toast.error("Geolocation not supported"); return; }
     setLocating(true);
-    setGeocodeError("");
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocating(false);
-        handleCoordinatePick(position.coords.latitude, position.coords.longitude);
-      },
-      (error) => {
-        setLocating(false);
-        if (error.code === 1) toast.error("Location permission was denied");
-        else if (error.code === 2) toast.error("Unable to determine your location");
-        else toast.error("Location request timed out");
-      },
+      (pos) => { setLocating(false); handleCoordinatePick(pos.coords.latitude, pos.coords.longitude); },
+      (err) => { setLocating(false); if (err.code === 1) toast.error("Location permission denied"); else toast.error("Unable to get location"); },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
@@ -432,195 +284,68 @@ function AddressModal({ open, onClose, address, setAddress, errors, setErrors, o
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4">
-      <button type="button" aria-label="Close address modal" onClick={onClose} className="absolute inset-0 bg-neutral-900/60 backdrop-blur-[2px] cursor-default" />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="address-modal-title"
-        className="relative w-full sm:max-w-[680px] bg-white sm:rounded-[24px] rounded-t-[24px] max-h-[94vh] flex flex-col shadow-2xl animate-[slideUp_0.3s_cubic-bezier(0.16,1,0.3,1)]"
-      >
-        <div className="flex items-center justify-between px-6 sm:px-8 py-5 border-b border-neutral-100 shrink-0">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div onClick={onClose} className="absolute inset-0 bg-black/50" />
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="relative flex max-h-[90vh] w-full max-w-[640px] flex-col rounded-lg border border-gray-200 bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
           <div>
-            <h3 id="address-modal-title" className="text-lg font-bold text-neutral-900">
-              {isEdit ? "Edit Address" : "Add New Address"}
-            </h3>
-            <p className="text-xs text-neutral-500 mt-0.5">{isEdit ? "Update your saved address" : "Add a delivery address"}</p>
+            <h3 className="text-[14px] font-semibold text-gray-900">{isEdit ? "Edit Address" : "Add Address"}</h3>
+            <p className="text-[12px] text-gray-500">{isEdit ? "Update delivery address" : "Add new delivery location"}</p>
           </div>
-          <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-full bg-neutral-100 grid place-items-center hover:bg-neutral-200 transition">
-            <X className="w-4 h-4" />
-          </button>
+          <button ref={closeButtonRef} onClick={onClose} className="grid h-8 w-8 place-items-center rounded-md border border-gray-200 hover:bg-gray-50"><X className="h-4 w-4" /></button>
         </div>
 
-        <div className="overflow-y-auto flex-1 px-6 sm:px-8 py-6">
-          <div className="mb-7">
-            <div className="flex items-center justify-between gap-3 mb-2">
-              <div>
-                <h4 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
-                  <MapPin className="w-4 h-4" /> Find delivery location
-                </h4>
-                <p className="text-xs text-neutral-500 mt-1">Search an address or optionally use your current location.</p>
-              </div>
-              <button
-                type="button"
-                onClick={handleUseCurrentLocation}
-                disabled={locating || reverseLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-neutral-900 text-white text-xs font-semibold hover:bg-black disabled:opacity-50 transition whitespace-nowrap"
-              >
-                {locating ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <LocateFixed className="w-3.5 h-3.5" />}
-                {locating ? "Locating..." : "Use current location"}
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-medium text-gray-900">Delivery location</span>
+              <button onClick={handleUseCurrentLocation} disabled={locating || reverseLoading} className="inline-flex h-7 items-center gap-1 rounded-md bg-gray-900 px-3 text-[11px] font-medium text-white hover:bg-black disabled:opacity-50">
+                {locating ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <LocateFixed className="h-3 w-3" />}
+                {locating ? "Locating" : "Current location"}
               </button>
             </div>
-
-            <div className="relative z-30 mt-3">
-              <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
-              <input
-                type="search"
-                value={locationQuery}
-                onChange={(event) => setLocationQuery(event.target.value)}
-                placeholder="Search house, street, area or pincode"
-                className="w-full h-12 pl-11 pr-11 bg-white border border-neutral-200 rounded-xl text-sm placeholder:text-neutral-400 focus:outline-none focus:border-neutral-900 focus:ring-4 focus:ring-neutral-900/5"
-              />
-              {locationQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    skipSearchRef.current = true;
-                    setLocationQuery("");
-                    setSearchResults([]);
-                  }}
-                  aria-label="Clear location search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full grid place-items-center hover:bg-neutral-100"
-                >
-                  <X className="w-4 h-4 text-neutral-500" />
-                </button>
-              )}
-              {searching && (
-                <div className="absolute right-11 top-1/2 -translate-y-1/2">
-                  <span className="w-4 h-4 border-2 border-neutral-300 border-t-neutral-900 rounded-full animate-spin block" />
-                </div>
-              )}
-              {searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-neutral-200 rounded-2xl shadow-xl overflow-hidden">
-                  {searchResults.map((result, index) => (
-                    <button
-                      type="button"
-                      key={`${result.place_id}-${index}`}
-                      onClick={() => handleSelectSearchResult(result)}
-                      className="w-full text-left px-4 py-3 hover:bg-neutral-50 border-b last:border-b-0 border-neutral-100 transition"
-                    >
-                      <div className="flex gap-3">
-                        <MapPin className="w-4 h-4 text-neutral-500 shrink-0 mt-0.5" />
-                        <span className="text-sm text-neutral-700 leading-5">{result.display_name}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="relative mt-3">
+              <MapPin className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <input value={locationQuery} onChange={(e) => setLocationQuery(e.target.value)} placeholder="Search address, area, pincode" className="h-10 w-full rounded-md border border-gray-300 bg-white pl-9 pr-9 text-sm focus:border-gray-900 focus:outline-none focus:ring-1 focus:ring-gray-900" />
+              {searching && <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />}
             </div>
-
-            <div className="mt-3 relative z-0">
-              {hasLocation ? (
-                <AddressMap center={mapCenter} hasLocation={hasLocation} />
-              ) : (
-                <div className="h-[260px] rounded-2xl border border-dashed border-neutral-300 bg-neutral-50 flex flex-col items-center justify-center text-center px-6">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-neutral-200 grid place-items-center">
-                    <MapPin className="w-5 h-5 text-neutral-400" />
-                  </div>
-                  <p className="text-sm font-medium text-neutral-700 mt-3">Location preview</p>
-                  <p className="text-xs text-neutral-500 mt-1 max-w-xs">Select an address suggestion or use your current location to preview it here.</p>
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-3 mt-2">
-                <p className="text-[11px] text-neutral-500">© OpenStreetMap contributors</p>
-                {hasLocation ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                    <Check className="w-3.5 h-3.5" /> Location found
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-neutral-500">Optional</span>
-                )}
+            {searchResults.length > 0 && (
+              <div className="mt-2 overflow-hidden rounded-md border border-gray-200 bg-white">
+                {searchResults.map((r, i) => (
+                  <button key={`${r.place_id}-${i}`} onClick={() => handleSelectResult(r)} className="w-full px-3 py-2.5 text-left text-[13px] text-gray-700 hover:bg-gray-50 border-b border-gray-100 last:border-0">{r.display_name}</button>
+                ))}
               </div>
-              {hasLocation && <p className="text-[11px] text-neutral-500 mt-1">Coordinates: {Number(address.latitude).toFixed(6)}, {Number(address.longitude).toFixed(6)}</p>}
-              {reverseLoading && <p className="text-xs text-neutral-500 mt-2">Fetching address details...</p>}
-              {geocodeError && <p className="text-xs text-amber-600 mt-2">{geocodeError}</p>}
+            )}
+            <div className="mt-3">
+              {hasLocation ? <AddressMap center={mapCenter} hasLocation={hasLocation} /> : <div className="grid h-[180px] place-items-center rounded-md border border-dashed border-gray-300 bg-white text-center"><span className="text-[12px] text-gray-500">Search an address to preview location</span></div>}
+              {hasLocation && <p className="mt-2 text-[11px] text-gray-500">{Number(address.latitude).toFixed(6)}, {Number(address.longitude).toFixed(6)}</p>}
+              {geocodeError && <p className="mt-2 text-[11px] text-amber-600">{geocodeError}</p>}
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Full Name *</label>
-              <input name="fullName" placeholder="John Doe" value={address.fullName} onChange={handleChange} className={inputClass("fullName")} />
-              {errors.fullName && <p className="text-xs text-red-600 mt-1">{errors.fullName}</p>}
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Phone *</label>
-              <input name="phone" type="tel" inputMode="numeric" maxLength={10} placeholder="10-digit number" value={address.phone} onChange={handleChange} className={inputClass("phone")} />
-              {errors.phone && <p className="text-xs text-red-600 mt-1">{errors.phone}</p>}
-            </div>
-            <div className="sm:col-span-2">
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Street Address *</label>
-              <textarea
-                name="street"
-                placeholder="House no, building, street, area"
-                value={address.street}
-                onChange={handleChange}
-                rows={3}
-                className={`w-full px-4 py-3 bg-white border rounded-xl text-sm placeholder:text-neutral-400 focus:outline-none focus:ring-4 resize-none transition ${
-                  errors.street ? "border-red-300 focus:border-red-500 focus:ring-red-500/10" : "border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/5"
-                }`}
-              />
-              {errors.street && <p className="text-xs text-red-600 mt-1">{errors.street}</p>}
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">City *</label>
-              <input name="city" placeholder="Bengaluru" value={address.city} onChange={handleChange} className={inputClass("city")} />
-              {errors.city && <p className="text-xs text-red-600 mt-1">{errors.city}</p>}
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">State *</label>
-              <input name="state" placeholder="Karnataka" value={address.state} onChange={handleChange} className={inputClass("state")} />
-              {errors.state && <p className="text-xs text-red-600 mt-1">{errors.state}</p>}
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Pincode *</label>
-              <input name="pincode" type="tel" inputMode="numeric" maxLength={6} placeholder="560001" value={address.pincode} onChange={handleChange} className={inputClass("pincode")} />
-              {errors.pincode && <p className="text-xs text-red-600 mt-1">{errors.pincode}</p>}
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Country</label>
-              <input name="country" value={address.country} onChange={handleChange} className="w-full h-11 px-4 bg-neutral-50 border border-neutral-200 rounded-xl text-sm" />
-            </div>
-            <label className="sm:col-span-2 flex items-center gap-3 p-3 rounded-xl bg-neutral-50 border border-neutral-200 cursor-pointer mt-1">
-              <input type="checkbox" name="isDefault" checked={address.isDefault} onChange={handleChange} className="w-4 h-4 rounded border-neutral-300" />
-              <span className="text-sm font-medium text-neutral-700">Save as default address</span>
-            </label>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div><label className="mb-1 block text-[11px] font-medium text-gray-700">Full Name *</label><input name="fullName" value={address.fullName} onChange={handleChange} className={inputClass("fullName")} placeholder="John Doe" /></div>
+            <div><label className="mb-1 block text-[11px] font-medium text-gray-700">Phone *</label><input name="phone" maxLength={10} value={address.phone} onChange={handleChange} className={inputClass("phone")} placeholder="10-digit" /></div>
+            <div className="col-span-2"><label className="mb-1 block text-[11px] font-medium text-gray-700">Street Address *</label><textarea name="street" rows={2} value={address.street} onChange={handleChange} className={`w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${errors.street ? "border-red-300 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-gray-900 focus:ring-gray-900"}`} placeholder="House no, street, area" /></div>
+            <div><label className="mb-1 block text-[11px] font-medium text-gray-700">City *</label><input name="city" value={address.city} onChange={handleChange} className={inputClass("city")} placeholder="Bengaluru" /></div>
+            <div><label className="mb-1 block text-[11px] font-medium text-gray-700">State *</label><input name="state" value={address.state} onChange={handleChange} className={inputClass("state")} placeholder="Karnataka" /></div>
+            <div><label className="mb-1 block text-[11px] font-medium text-gray-700">Pincode *</label><input name="pincode" maxLength={6} value={address.pincode} onChange={handleChange} className={inputClass("pincode")} placeholder="560001" /></div>
+            <div><label className="mb-1 block text-[11px] font-medium text-gray-700">Country</label><input name="country" value={address.country} onChange={handleChange} className="h-10 w-full rounded-md border border-gray-200 bg-gray-50 px-3 text-sm" /></div>
+            <label className="col-span-2 mt-1 flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm"><input type="checkbox" name="isDefault" checked={address.isDefault} onChange={handleChange} className="h-4 w-4" /> Save as default</label>
           </div>
         </div>
 
-        <div className="px-6 sm:px-8 py-5 border-t border-neutral-100 flex gap-3 shrink-0">
-          <button type="button" onClick={onClose} className="flex-1 h-11 rounded-full border border-neutral-200 font-medium text-sm hover:bg-neutral-50 transition">
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={saving || reverseLoading}
-            className="flex-1 h-11 rounded-full bg-neutral-900 text-white font-semibold text-sm hover:bg-black disabled:opacity-60 flex items-center justify-center gap-2 transition"
-          >
-            {saving ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
-            {saving ? "Saving..." : isEdit ? "Save Changes" : "Add Address"}
+        <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+          <button onClick={onClose} className="h-9 rounded-md border border-gray-200 bg-white px-4 text-sm font-medium hover:bg-gray-50">Cancel</button>
+          <button onClick={onSave} disabled={saving || reverseLoading} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-gray-900 px-4 text-sm font-medium text-white hover:bg-black disabled:opacity-50">
+            {saving ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Check className="h-4 w-4" />}
+            {isEdit ? "Save changes" : "Add address"}
           </button>
         </div>
       </div>
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Checkout Component - MERGED with Razorpay                                  */
-/* -------------------------------------------------------------------------- */
 
 const Checkout = () => {
   const navigate = useNavigate();
@@ -640,8 +365,6 @@ const Checkout = () => {
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
-
-  // Email capture - frontend fix for Order validation
   const [customerEmail, setCustomerEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [otp, setOtp] = useState("");
@@ -651,486 +374,177 @@ const Checkout = () => {
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
 
-  // Load Razorpay script once
   useEffect(() => {
     if (window.Razorpay) return;
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.body.appendChild(script);
-    return () => {
-      // keep script for future checkouts
-    };
+    const s = document.createElement("script");
+    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.async = true;
+    document.body.appendChild(s);
   }, []);
 
   const fetchCart = async () => {
-    try {
-      setCartLoading(true);
-      setCartError(null);
-      const { data } = await API.get("/cart");
-      setCart(mapCartToItems(data.cart));
-    } catch (error) {
-      setCartError(error.response?.data?.message || "Unable to load cart");
-    } finally {
-      setCartLoading(false);
-    }
+    try { setCartLoading(true); setCartError(null); const { data } = await API.get("/cart"); setCart(mapCartToItems(data.cart)); }
+    catch (err) { setCartError(err.response?.data?.message || "Unable to load cart"); }
+    finally { setCartLoading(false); }
   };
 
   const fetchAddresses = async () => {
     try {
       setAddressesLoading(true);
       const { data } = await API.get("/auth/me");
-      const mappedAddresses = (data.user?.addresses || []).map(mapSavedAddress);
-      setSavedAddresses(mappedAddresses);
-      if (mappedAddresses.length > 0) {
-        const defaultAddress = mappedAddresses.find((item) => item.isDefault) || mappedAddresses[0];
-        setSelectedAddressId((previousId) => {
-          const previousStillExists = previousId && mappedAddresses.some((item) => item._id === previousId);
-          return previousStillExists ? previousId : defaultAddress._id;
-        });
+      const mapped = (data.user?.addresses || []).map(mapSavedAddress);
+      setSavedAddresses(mapped);
+      if (mapped.length > 0) {
+        const def = mapped.find((a) => a.isDefault) || mapped[0];
+        setSelectedAddressId((prev) => (prev && mapped.some((m) => m._id === prev) ? prev : def._id));
         setUseNewAddress(false);
-      } else {
-        setSelectedAddressId(null);
-        setUseNewAddress(true);
-      }
-    } catch (error) {
-      setUseNewAddress(true);
-    } finally {
-      setAddressesLoading(false);
-    }
+      } else { setSelectedAddressId(null); setUseNewAddress(true); }
+    } catch { setUseNewAddress(true); }
+    finally { setAddressesLoading(false); }
   };
 
+  useEffect(() => { fetchCart(); fetchAddresses(); }, []);
+
   useEffect(() => {
-    fetchCart();
-    fetchAddresses();
+    try { const u = JSON.parse(localStorage.getItem("user") || "null"); if (u?.email) setCustomerEmail(u.email); if (u?.emailVerified) setOtpVerified(true); } catch {}
+    API.get("/auth/me").then((res) => {
+      const dbEmail = res.data?.user?.email; const dbVerified = res.data?.user?.emailVerified;
+      if (dbEmail) setCustomerEmail((prev) => prev || dbEmail);
+      if (dbVerified) { setOtpVerified(true); setOtpSent(true); }
+    }).catch(() => {});
   }, []);
 
-  // Prefill email from localStorage + /auth/me (keeps it fresh even if localStorage stale)
-  // If already verified on backend, mark as verified (only once)
-  useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user") || "null");
-      if (u?.email) setCustomerEmail(u.email);
-      if (u?.emailVerified) setOtpVerified(true);
-    } catch {}
-    API.get("/auth/me")
-      .then((res) => {
-        const dbEmail = res.data?.user?.email;
-        const dbVerified = res.data?.user?.emailVerified;
-        if (dbEmail) setCustomerEmail((prev) => prev || dbEmail);
-        if (dbVerified) {
-          setOtpVerified(true);
-          setOtpSent(true);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  // Resend timer
-  useEffect(() => {
-    if (resendTimer <= 0) return;
-    const t = setTimeout(() => setResendTimer((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendTimer]);
+  useEffect(() => { if (resendTimer <= 0) return; const t = setTimeout(() => setResendTimer((s) => s - 1), 1000); return () => clearTimeout(t); }, [resendTimer]);
 
   const handleDeleteAddress = async (id) => {
-    try {
-      setDeletingId(id);
-      await API.delete(`/auth/address/${id}`);
-      toast.success("Address deleted");
-      if (selectedAddressId === id) setSelectedAddressId(null);
-      if (editingId === id) {
-        setEditingId(null);
-        setAddressModalOpen(false);
-      }
-      await fetchAddresses();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Unable to delete address");
-    } finally {
-      setDeletingId(null);
-    }
+    try { setDeletingId(id); await API.delete(`/auth/address/${id}`); toast.success("Address deleted"); if (selectedAddressId === id) setSelectedAddressId(null); if (editingId === id) { setEditingId(null); setAddressModalOpen(false); } await fetchAddresses(); }
+    catch (err) { toast.error(err.response?.data?.message || "Unable to delete"); }
+    finally { setDeletingId(null); }
   };
 
-  const handleStartEdit = (savedAddress) => {
-    setEditingId(savedAddress._id);
-    setAddress({
-      fullName: savedAddress.fullName,
-      phone: savedAddress.phone,
-      street: savedAddress.street,
-      city: savedAddress.city,
-      state: savedAddress.state,
-      pincode: savedAddress.pincode,
-      country: savedAddress.country,
-      isDefault: savedAddress.isDefault,
-      latitude: savedAddress.latitude,
-      longitude: savedAddress.longitude,
-      formattedAddress: savedAddress.formattedAddress || "",
-    });
-    setErrors({});
-    setAddressModalOpen(true);
+  const handleStartEdit = (saved) => {
+    setEditingId(saved._id);
+    setAddress({ fullName: saved.fullName, phone: saved.phone, street: saved.street, city: saved.city, state: saved.state, pincode: saved.pincode, country: saved.country, isDefault: saved.isDefault, latitude: saved.latitude, longitude: saved.longitude, formattedAddress: saved.formattedAddress || "" });
+    setErrors({}); setAddressModalOpen(true);
   };
 
-  const handleStartAdd = () => {
-    setEditingId(null);
-    setSelectedAddressId(null);
-    setUseNewAddress(true);
-    setAddress({ ...emptyAddress });
-    setErrors({});
-    setAddressModalOpen(true);
-  };
-
-  const closeAddressModal = () => {
-    setErrors({});
-    setAddressModalOpen(false);
-    setEditingId(null);
-  };
+  const handleStartAdd = () => { setEditingId(null); setSelectedAddressId(null); setUseNewAddress(true); setAddress({ ...emptyAddress }); setErrors({}); setAddressModalOpen(true); };
+  const closeAddressModal = () => { setErrors({}); setAddressModalOpen(false); setEditingId(null); };
 
   const validateAddress = () => {
-    const requiredFields = ["fullName", "phone", "street", "city", "state", "pincode"];
-    const nextErrors = {};
-    requiredFields.forEach((field) => {
-      const value = String(address[field] || "").trim();
-      if (!value) nextErrors[field] = "Required";
-    });
-    const phone = String(address.phone || "").trim();
-    const pincode = String(address.pincode || "").trim();
-    if (phone && !/^\d{10}$/.test(phone)) nextErrors.phone = "Enter a valid 10-digit phone number";
-    if (pincode && !/^\d{6}$/.test(pincode)) nextErrors.pincode = "Enter a valid 6-digit pincode";
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+    const req = ["fullName", "phone", "street", "city", "state", "pincode"]; const next = {};
+    req.forEach((f) => { if (!String(address[f] || "").trim()) next[f] = "Required"; });
+    if (address.phone && !/^\d{10}$/.test(String(address.phone).trim())) next.phone = "Invalid phone";
+    if (address.pincode && !/^\d{6}$/.test(String(address.pincode).trim())) next.pincode = "Invalid pincode";
+    setErrors(next); return Object.keys(next).length === 0;
   };
 
   const handleSaveAddress = async () => {
-    if (!validateAddress()) {
-      toast.error("Please complete the required address fields");
-      return;
-    }
-    const addressPayload = {
-      fullName: address.fullName,
-      phone: address.phone,
-      addressLine1: address.street,
-      addressLine2: "",
-      city: address.city,
-      state: address.state,
-      postalCode: address.pincode,
-      country: address.country,
-      isDefault: address.isDefault,
-      ...getLocationPayload(address),
-    };
+    if (!validateAddress()) { toast.error("Complete required fields"); return; }
+    const payload = { fullName: address.fullName, phone: address.phone, addressLine1: address.street, addressLine2: "", city: address.city, state: address.state, postalCode: address.pincode, country: address.country, isDefault: address.isDefault, ...getLocationPayload(address) };
     if (editingId) {
-      try {
-        setSavingEdit(true);
-        await API.put(`/auth/address/${editingId}`, addressPayload);
-        toast.success("Address updated");
-        setAddressModalOpen(false);
-        setEditingId(null);
-        setErrors({});
-        setSelectedAddressId(editingId);
-        setUseNewAddress(false);
-        await fetchAddresses();
-      } catch (error) {
-        toast.error(error.response?.data?.message || "Unable to update address");
-      } finally {
-        setSavingEdit(false);
-      }
-      return;
+      try { setSavingEdit(true); await API.put(`/auth/address/${editingId}`, payload); toast.success("Address updated"); setAddressModalOpen(false); setEditingId(null); setSelectedAddressId(editingId); setUseNewAddress(false); await fetchAddresses(); }
+      catch (err) { toast.error(err.response?.data?.message || "Update failed"); }
+      finally { setSavingEdit(false); } return;
     }
-    setUseNewAddress(true);
-    setSelectedAddressId(null);
-    setAddressModalOpen(false);
-    setErrors({});
-    toast.success("Address added for this order");
+    setUseNewAddress(true); setSelectedAddressId(null); setAddressModalOpen(false); toast.success("Address added for this order");
   };
 
   const handleSendOtp = async () => {
     const emailTrim = customerEmail.trim().toLowerCase();
-    if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
-      setEmailError(emailTrim ? "Enter a valid email" : "Email is required");
-      toast.error(emailTrim ? "Please enter a valid email" : "Please enter your email");
-      return;
-    }
-    try {
-      setSendingOtp(true);
-      setEmailError("");
-      const { data } = await API.post("/email-verification/send-otp", { email: emailTrim });
-      if (data?.alreadyVerified) {
-        toast.success("Email already verified");
-        setOtpVerified(true);
-        setOtpSent(true);
-        return;
-      }
-      toast.success("OTP sent to " + emailTrim);
-      setOtpSent(true);
-      setResendTimer(60);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to send OTP");
-    } finally {
-      setSendingOtp(false);
-    }
+    if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) { setEmailError("Enter valid email"); toast.error("Enter valid email"); return; }
+    try { setSendingOtp(true); setEmailError(""); const { data } = await API.post("/email-verification/send-otp", { email: emailTrim }); if (data?.alreadyVerified) { toast.success("Email already verified"); setOtpVerified(true); setOtpSent(true); return; } toast.success("OTP sent"); setOtpSent(true); setResendTimer(60); }
+    catch (err) { toast.error(err.response?.data?.message || "Failed to send OTP"); }
+    finally { setSendingOtp(false); }
   };
 
   const handleVerifyOtp = async () => {
-    const emailTrim = customerEmail.trim().toLowerCase();
-    if (!otp || otp.length !== 6) {
-      toast.error("Enter 6-digit OTP");
-      return;
-    }
-    try {
-      setVerifyingOtp(true);
-      const { data } = await API.post("/email-verification/verify-otp", { email: emailTrim, otp });
-      if (data?.alreadyVerified) {
-        toast.success("Email already verified");
-      } else {
-        toast.success("Email verified");
-      }
-      setOtpVerified(true);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Invalid or expired OTP");
-    } finally {
-      setVerifyingOtp(false);
-    }
+    if (!otp || otp.length !== 6) { toast.error("Enter 6-digit OTP"); return; }
+    try { setVerifyingOtp(true); const { data } = await API.post("/email-verification/verify-otp", { email: customerEmail.trim().toLowerCase(), otp }); toast.success(data?.alreadyVerified ? "Already verified" : "Email verified"); setOtpVerified(true); }
+    catch (err) { toast.error(err.response?.data?.message || "Invalid OTP"); }
+    finally { setVerifyingOtp(false); }
   };
 
-  const getEffectiveAddress = () => {
-    if (!useNewAddress && selectedAddressId) {
-      return savedAddresses.find((item) => item._id === selectedAddressId) || emptyAddress;
-    }
-    return address;
-  };
-
-  const goToStep = (nextStep) => {
-    setStep(nextStep);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
+  const getEffectiveAddress = () => { if (!useNewAddress && selectedAddressId) { return savedAddresses.find((a) => a._id === selectedAddressId) || emptyAddress; } return address; };
+  const goToStep = (n) => { setStep(n); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const goNext = () => {
     if (step === 1) {
-      const emailTrim = customerEmail.trim();
-      if (!emailTrim) {
-        setEmailError("Email is required");
-        toast.error("Please enter your email");
-        return;
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
-        setEmailError("Enter a valid email");
-        toast.error("Please enter a valid email");
-        return;
-      }
-      if (!otpVerified) {
-        toast.error("Please verify your email with OTP");
-        return;
-      }
-      if (useNewAddress) {
-        if (!validateAddress()) {
-          toast.error("Please complete the required address fields");
-          return;
-        }
-      } else if (!selectedAddressId) {
-        toast.error("Please select an address or add a new one");
-        return;
-      }
+      const trim = customerEmail.trim();
+      if (!trim) { setEmailError("Required"); toast.error("Enter email"); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trim)) { setEmailError("Invalid"); toast.error("Invalid email"); return; }
+      if (!otpVerified) { toast.error("Verify email with OTP"); return; }
+      if (useNewAddress) { if (!validateAddress()) { toast.error("Complete address"); return; } }
+      else if (!selectedAddressId) { toast.error("Select an address"); return; }
     }
     goToStep(Math.min(3, step + 1));
   };
 
-  const total = useMemo(() => cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0), [cart]);
+  const total = useMemo(() => cart.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0), [cart]);
   const effectiveAddress = getEffectiveAddress();
 
-  // Build shippingAddress payload for both flows
   const buildShippingPayload = (addr) => ({
-    fullName: addr.fullName,
-    phone: addr.phone,
-    addressLine1: addr.street,
-    addressLine2: "",
-    city: addr.city,
-    state: addr.state,
-    postalCode: addr.pincode,
-    country: addr.country,
-    isDefault: addr.isDefault,
-    ...getLocationPayload(addr),
+    fullName: addr.fullName, phone: addr.phone, addressLine1: addr.street, addressLine2: "", city: addr.city, state: addr.state, postalCode: addr.pincode, country: addr.country, isDefault: addr.isDefault, ...getLocationPayload(addr),
   });
 
-  // Razorpay handler — now with email in prefill
   const handleRazorpayPayment = async (effectiveAddr) => {
-    if (!window.Razorpay) {
-      toast.error("Payment SDK not loaded. Please refresh and try again.");
-      setPlacing(false);
-      return;
-    }
-
+    if (!window.Razorpay) { toast.error("Payment SDK not loaded"); setPlacing(false); return; }
     try {
-      // Validate required fields before payment
       const required = ["fullName", "phone", "street", "city", "state", "pincode"];
-      for (const f of required) {
-        if (!String(effectiveAddr[f] || "").trim()) {
-          toast.error(`Please enter ${f}`);
-          setPlacing(false);
-          return;
-        }
-      }
-
+      for (const f of required) { if (!String(effectiveAddr[f] || "").trim()) { toast.error(`Enter ${f}`); setPlacing(false); return; } }
       const { data } = await API.post("/payment/create-order");
       if (!data.success) throw new Error(data.message || "Unable to create payment");
-
       const razorpayOrder = data.razorpayOrder;
       const shippingAddress = buildShippingPayload(effectiveAddr);
-
-      // Use captured email from UI (with localStorage fallback) - ensures Order validation passes
       const emailTrim = customerEmail.trim().toLowerCase();
-      if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
-        setEmailError(emailTrim ? "Enter a valid email" : "Email is required");
-        toast.error(emailTrim ? "Please enter a valid email" : "Please enter your email");
-        setPlacing(false);
-        return;
-      }
-      if (!otpVerified) {
-        toast.error("Please verify your email with OTP before payment");
-        setPlacing(false);
-        return;
-      }
-      // Keep user for name fallback if needed
-      let user = null;
-      try {
-        user = JSON.parse(localStorage.getItem("user") || "null");
-      } catch {
-        user = null;
-      }
-
+      if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) { setEmailError("Required"); toast.error("Enter valid email"); setPlacing(false); return; }
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
-        amount: razorpayOrder.amount,
-        currency: razorpayOrder.currency,
-        name: "Your E-Commerce Store",
-        description: "Order Payment",
-        order_id: razorpayOrder.id,
+        key: import.meta.env.VITE_RAZORPAY_KEY_ID, amount: razorpayOrder.amount, currency: razorpayOrder.currency, name: "Kartify", description: "Order Payment", order_id: razorpayOrder.id,
         handler: async function (response) {
           try {
-            const verifyResponse = await API.post("/payment/verify", {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              shippingAddress,
-              customerEmail: emailTrim,
-            });
-            if (verifyResponse.data?.success) {
-              toast.success("Payment successful! Order placed.");
-              setAddress({ ...emptyAddress });
-              setStep(1);
-              setCart([]);
-              setUseNewAddress(false);
-              setSelectedAddressId(null);
-              await fetchAddresses();
-              navigate("/my-orders");
-            } else {
-              toast.error(verifyResponse.data?.message || "Payment verification failed");
-            }
-          } catch (error) {
-            toast.error(error.response?.data?.message || "Payment verification failed");
-          } finally {
-            setPlacing(false);
-          }
+            const verifyResponse = await API.post("/payment/verify", { razorpay_order_id: response.razorpay_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_signature: response.razorpay_signature, shippingAddress, customerEmail: emailTrim });
+            if (verifyResponse.data?.success) { toast.success("Payment successful"); setAddress({ ...emptyAddress }); setStep(1); setCart([]); setUseNewAddress(false); setSelectedAddressId(null); await fetchAddresses(); navigate("/my-orders"); }
+            else { toast.error(verifyResponse.data?.message || "Verification failed"); }
+          } catch (err) { toast.error(err.response?.data?.message || "Verification failed"); }
+          finally { setPlacing(false); }
         },
-        prefill: {
-          name: effectiveAddr.fullName,
-          email: emailTrim,
-          contact: effectiveAddr.phone,
-        },
-        notes: { address: effectiveAddr.street },
-        theme: { color: "#000000" },
-        modal: {
-          ondismiss: function () {
-            toast.error("Payment cancelled");
-            setPlacing(false);
-          },
-        },
+        prefill: { name: effectiveAddr.fullName, email: emailTrim, contact: effectiveAddr.phone },
+        theme: { color: "#111827" },
+        modal: { ondismiss: function () { toast.error("Payment cancelled"); setPlacing(false); } },
       };
-
       const razorpay = new window.Razorpay(options);
       razorpay.open();
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message || "Unable to start payment");
-      setPlacing(false);
-    }
+    } catch (err) { toast.error(err.response?.data?.message || err.message || "Unable to start payment"); setPlacing(false); }
   };
 
-  // Unified place order
   const placeOrder = async () => {
     const effectiveAddr = getEffectiveAddress();
-
-    // If online payment (UPI / CARD) -> Razorpay
-    if (paymentMethod === "UPI" || paymentMethod === "CARD") {
-      setPlacing(true);
-      await handleRazorpayPayment(effectiveAddr);
-      return;
-    }
-
-    // COD flow -> use captured email (fixes "customerEmail is required" validation)
+    if (paymentMethod === "UPI" || paymentMethod === "CARD") { setPlacing(true); await handleRazorpayPayment(effectiveAddr); return; }
     const codEmailTrim = customerEmail.trim().toLowerCase();
-    if (!codEmailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(codEmailTrim)) {
-      setEmailError(codEmailTrim ? "Enter a valid email" : "Email is required");
-      toast.error(codEmailTrim ? "Please enter a valid email" : "Please enter your email");
-      setPlacing(false);
-      return;
-    }
-    if (!otpVerified) {
-      toast.error("Please verify your email with OTP");
-      setPlacing(false);
-      return;
-    }
-    try {
-      setPlacing(true);
-      const { data } = await API.post("/order/create", {
-        customerEmail: codEmailTrim,
-        shippingAddress: buildShippingPayload(effectiveAddr),
-        paymentMethod,
-      });
-      toast.success(data.message || "Order placed successfully!");
-      setAddress({ ...emptyAddress });
-      setStep(1);
-      setCart([]);
-      setUseNewAddress(false);
-      setSelectedAddressId(null);
-      await fetchAddresses();
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Unable to place order");
-    } finally {
-      setPlacing(false);
-    }
+    if (!codEmailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(codEmailTrim)) { setEmailError("Required"); toast.error("Enter valid email"); setPlacing(false); return; }
+    if (!otpVerified) { toast.error("Verify email"); setPlacing(false); return; }
+    try { setPlacing(true); const { data } = await API.post("/order/create", { customerEmail: codEmailTrim, shippingAddress: buildShippingPayload(effectiveAddr), paymentMethod }); toast.success(data.message || "Order placed"); setAddress({ ...emptyAddress }); setStep(1); setCart([]); setUseNewAddress(false); setSelectedAddressId(null); await fetchAddresses(); navigate("/my-orders"); }
+    catch (err) { toast.error(err.response?.data?.message || "Unable to place order"); }
+    finally { setPlacing(false); }
   };
 
   return (
     <>
       <Navbar />
-      <main className="min-h-screen bg-[#FCFCF9] pt-[72px]">
-        <div className="bg-white border-b border-neutral-200">
-          <div className="max-w-6xl mx-auto px-5 sm:px-8 lg:px-6 py-7">
-            <h1 className="text-[30px] font-bold tracking-tight text-neutral-900 leading-none">Checkout</h1>
-            <p className="text-sm text-neutral-500 mt-1.5">Complete your order in 3 simple steps</p>
-            <div className="mt-8 flex items-center gap-2 sm:gap-4">
-              {[
-                { n: 1, label: "Shipping" },
-                { n: 2, label: "Payment" },
-                { n: 3, label: "Review" },
-              ].map((stepItem, index) => {
-                const active = step === stepItem.n;
-                const done = step > stepItem.n;
+      <main className="min-h-screen bg-[#FAFAFA] pt-[64px]">
+        <div className="border-b border-gray-200 bg-white">
+          <div className="mx-auto max-w-6xl px-6 py-6">
+            <div className="flex items-center gap-2 text-[12px] text-gray-500"><span>Cart</span><ChevronRight className="h-3 w-3" /><span className="text-gray-900">Checkout</span></div>
+            <h1 className="mt-2 text-[20px] font-semibold tracking-tight text-gray-900">Checkout</h1>
+            <div className="mt-6 flex items-center gap-3">
+              {[{ n: 1, label: "Address" }, { n: 2, label: "Payment" }, { n: 3, label: "Review" }].map((s, idx) => {
+                const active = step === s.n; const done = step > s.n;
                 return (
-                  <React.Fragment key={stepItem.n}>
-                    <div className="flex items-center gap-2 sm:gap-3">
-                      <div
-                        className={`w-9 h-9 rounded-full grid place-items-center border-2 text-sm font-bold transition ${
-                          done ? "bg-emerald-500 border-emerald-500 text-white" : active ? "bg-neutral-900 border-neutral-900 text-white shadow-lg" : "bg-white border-neutral-200 text-neutral-400"
-                        }`}
-                      >
-                        {done ? <Check className="w-4 h-4" /> : stepItem.n}
-                      </div>
-                      <div className="hidden sm:block">
-                        <div className={`text-sm font-semibold leading-none ${active || done ? "text-neutral-900" : "text-neutral-400"}`}>{stepItem.label}</div>
-                        <div className="text-xs text-neutral-500">{stepItem.n === 1 ? "Where to deliver" : stepItem.n === 2 ? "How to pay" : "Confirm order"}</div>
-                      </div>
-                      <span className={`sm:hidden text-sm font-semibold ${active ? "text-neutral-900" : done ? "text-emerald-600" : "text-neutral-400"}`}>{stepItem.label}</span>
+                  <React.Fragment key={s.n}>
+                    <div className="flex items-center gap-2">
+                      <div className={`grid h-7 w-7 place-items-center rounded-md border text-[12px] font-semibold ${done ? "border-gray-900 bg-gray-900 text-white" : active ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-white text-gray-500"}`}>{done ? <Check className="h-3.5 w-3.5" /> : s.n}</div>
+                      <span className={`text-[13px] ${active || done ? "font-medium text-gray-900" : "text-gray-500"}`}>{s.label}</span>
                     </div>
-                    {index < 2 && <div className={`flex-1 h-[2px] rounded-full transition ${step > stepItem.n ? "bg-emerald-500" : "bg-neutral-200"}`} />}
+                    {idx < 2 && <div className={`h-px w-10 ${step > s.n ? "bg-gray-900" : "bg-gray-200"}`} />}
                   </React.Fragment>
                 );
               })}
@@ -1138,108 +552,35 @@ const Checkout = () => {
           </div>
         </div>
 
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 lg:px-6 py-8">
-          <div className="grid lg:grid-cols-[1.65fr_0.9fr] gap-6 items-start">
-            <div className="bg-white rounded-[24px] border border-neutral-200 shadow-sm overflow-hidden">
+        <div className="mx-auto max-w-6xl px-6 py-6">
+          <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+            <div className="rounded-lg border border-gray-200 bg-white">
               {step === 1 && (
-                <div className="p-6 sm:p-8">
-                  <div className="flex items-center justify-between mb-6 gap-4">
-                    <h2 className="text-lg font-bold text-neutral-900 flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-neutral-900 text-white grid place-items-center">
-                        <Home className="w-4 h-4" />
-                      </span>
-                      Shipping Details
-                    </h2>
-                    {!addressesLoading && (
-                      <button type="button" onClick={handleStartAdd} className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-neutral-900 text-white text-sm font-medium hover:bg-black transition">
-                        <Plus className="w-4 h-4" /> Add Address
-                      </button>
-                    )}
+                <div className="p-6">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[14px] font-semibold text-gray-900">Shipping Address</h2>
+                    {!addressesLoading && <button onClick={handleStartAdd} className="inline-flex h-8 items-center gap-1 rounded-md bg-gray-900 px-3 text-xs font-medium text-white hover:bg-black"><Plus className="h-3.5 w-3.5" /> Add</button>}
                   </div>
+
                   {addressesLoading ? (
-                    <div className="space-y-3">
-                      {[1, 2].map((item) => (
-                        <div key={item} className="h-28 rounded-2xl bg-neutral-50 border border-neutral-200 animate-pulse" />
-                      ))}
-                    </div>
+                    <div className="mt-4 space-y-2">{[1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-md bg-gray-50" />)}</div>
                   ) : (
                     <>
                       {savedAddresses.length > 0 && (
-                        <div className="space-y-3">
-                          {savedAddresses.map((savedAddress) => {
-                            const selected = !useNewAddress && selectedAddressId === savedAddress._id;
+                        <div className="mt-4 space-y-2">
+                          {savedAddresses.map((a) => {
+                            const selected = !useNewAddress && selectedAddressId === a._id;
                             return (
-                              <div
-                                key={savedAddress._id}
-                                role="radio"
-                                aria-checked={selected}
-                                tabIndex={0}
-                                onClick={() => {
-                                  setSelectedAddressId(savedAddress._id);
-                                  setUseNewAddress(false);
-                                }}
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter" || event.key === " ") {
-                                    event.preventDefault();
-                                    setSelectedAddressId(savedAddress._id);
-                                    setUseNewAddress(false);
-                                  }
-                                }}
-                                className={`relative flex gap-4 p-5 rounded-2xl border-2 cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-neutral-900 ${
-                                  selected ? "border-neutral-900 bg-neutral-50" : "border-neutral-200 bg-white hover:border-neutral-300"
-                                }`}
-                              >
-                                <div className={`w-5 h-5 rounded-full border-2 grid place-items-center shrink-0 mt-0.5 ${selected ? "border-neutral-900 bg-neutral-900" : "border-neutral-300 bg-white"}`}>
-                                  {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                              <div key={a._id} onClick={() => { setSelectedAddressId(a._id); setUseNewAddress(false); }} className={`flex gap-3 rounded-md border p-4 text-left transition cursor-pointer ${selected ? "border-gray-900 bg-gray-50" : "border-gray-200 bg-white hover:border-gray-300"}`}>
+                                <div className={`mt-0.5 grid h-4 w-4 place-items-center rounded-full border ${selected ? "border-gray-900 bg-gray-900" : "border-gray-300"}`}>{selected && <div className="h-1.5 w-1.5 rounded-full bg-white" />}</div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2"><p className="text-[13px] font-medium text-gray-900">{a.fullName}</p>{a.isDefault && <span className="rounded bg-gray-900 px-1.5 py-0.5 text-[10px] font-medium text-white">Default</span>}</div>
+                                  <p className="mt-1 text-[12px] leading-4 text-gray-600">{a.street}, {a.city}, {a.state} {a.pincode}</p>
+                                  <p className="text-[11px] text-gray-500">{a.phone}</p>
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <p className="font-semibold text-neutral-900 text-sm">{savedAddress.fullName}</p>
-                                    {savedAddress.isDefault && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-neutral-900 text-white">Default</span>}
-                                    {selected && <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Selected</span>}
-                                  </div>
-                                  <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
-                                    {savedAddress.street}, {savedAddress.city}, {savedAddress.state} {savedAddress.pincode}
-                                  </p>
-                                  <p className="text-sm text-neutral-500">
-                                    {savedAddress.country} • {savedAddress.phone}
-                                  </p>
-                                  <div className="mt-2">
-                                    {hasCoordinates(savedAddress) ? (
-                                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700">
-                                        <Check className="w-3 h-3" /> Location data available
-                                      </span>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
-                                        <MapPin className="w-3 h-3" /> Address only
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0 self-start">
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      handleStartEdit(savedAddress);
-                                    }}
-                                    aria-label="Edit address"
-                                    className="w-8 h-8 rounded-full bg-white border border-neutral-200 grid place-items-center hover:border-neutral-900 transition"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      handleDeleteAddress(savedAddress._id);
-                                    }}
-                                    disabled={deletingId === savedAddress._id}
-                                    aria-label="Delete address"
-                                    className="w-8 h-8 rounded-full bg-white border border-red-200 text-red-600 grid place-items-center hover:bg-red-50 transition disabled:opacity-50"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                <div className="flex gap-1">
+                                  <button onClick={(e) => { e.stopPropagation(); handleStartEdit(a); }} className="grid h-7 w-7 place-items-center rounded-md border border-gray-200 hover:bg-gray-50"><Pencil className="h-3 w-3" /></button>
+                                  <button onClick={(e) => { e.stopPropagation(); handleDeleteAddress(a._id); }} disabled={deletingId === a._id} className="grid h-7 w-7 place-items-center rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 className="h-3 w-3" /></button>
                                 </div>
                               </div>
                             );
@@ -1248,138 +589,30 @@ const Checkout = () => {
                       )}
 
                       {useNewAddress && address.fullName && (
-                        <div className="mt-4 p-5 rounded-2xl border-2 border-neutral-900 bg-neutral-50">
-                          <div className="flex items-center gap-2 mb-2">
-                            <span className="w-5 h-5 rounded-full bg-neutral-900 grid place-items-center">
-                              <Check className="w-3 h-3 text-white" />
-                            </span>
-                            <p className="font-semibold text-neutral-900 text-sm">New Address — for this order</p>
-                            <button type="button" onClick={() => setAddressModalOpen(true)} className="ml-auto text-xs font-medium px-3 py-1 rounded-full bg-white border hover:border-neutral-900 transition">
-                              Edit
-                            </button>
-                          </div>
-                          <p className="text-sm text-neutral-600">
-                            {address.fullName} • {address.phone}
-                            <br />
-                            {address.street}, {address.city}, {address.state} {address.pincode}, {address.country}
-                          </p>
-                          {hasCoordinates(address) && (
-                            <p className="text-xs text-emerald-700 mt-2 flex items-center gap-1">
-                              <Check className="w-3 h-3" /> Location found automatically
-                            </p>
-                          )}
+                        <div className="mt-4 rounded-md border border-gray-900 bg-gray-50 p-4">
+                          <div className="flex items-center justify-between"><p className="text-[13px] font-medium text-gray-900">New Address</p><button onClick={() => setAddressModalOpen(true)} className="text-[11px] font-medium text-gray-700 underline">Edit</button></div>
+                          <p className="mt-1 text-[12px] text-gray-600">{address.fullName}, {address.street}, {address.city} {address.pincode}</p>
                         </div>
                       )}
 
-                      {useNewAddress && !address.fullName && savedAddresses.length === 0 && (
-                        <div className="text-center py-10 rounded-2xl border-2 border-dashed border-neutral-200 bg-neutral-50">
-                          <div className="w-12 h-12 rounded-xl bg-white border grid place-items-center mx-auto">
-                            <MapPin className="w-5 h-5 text-neutral-400" />
-                          </div>
-                          <p className="text-sm font-medium text-neutral-900 mt-3">No saved addresses</p>
-                          <p className="text-xs text-neutral-500 mt-1">Add a delivery address to continue</p>
-                          <button type="button" onClick={handleStartAdd} className="mt-4 px-5 py-2 rounded-full bg-neutral-900 text-white text-sm font-medium hover:bg-black transition">
-                            Add Address
-                          </button>
+                      {savedAddresses.length === 0 && !address.fullName && (
+                        <div className="mt-6 rounded-md border border-dashed border-gray-300 bg-gray-50 py-8 text-center">
+                          <MapPin className="mx-auto h-6 w-6 text-gray-400" />
+                          <p className="mt-2 text-[13px] font-medium text-gray-900">No saved address</p>
+                          <button onClick={handleStartAdd} className="mt-3 h-8 rounded-md bg-gray-900 px-4 text-xs font-medium text-white hover:bg-black">Add address</button>
                         </div>
                       )}
 
-                      {savedAddresses.length > 0 && useNewAddress && !address.fullName && (
-                        <div className="mt-4 p-4 rounded-2xl border border-neutral-200 bg-neutral-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-semibold text-neutral-900">Use a different address?</p>
-                            <p className="text-xs text-neutral-500 mt-1">Add a new delivery address.</p>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <button type="button" onClick={handleStartAdd} className="text-sm font-semibold text-neutral-900">
-                              Add new
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const defaultAddress = savedAddresses.find((item) => item.isDefault) || savedAddresses[0];
-                                setUseNewAddress(false);
-                                setSelectedAddressId(defaultAddress._id);
-                              }}
-                              className="text-sm font-medium text-neutral-500 hover:text-neutral-900"
-                            >
-                              Use saved
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Email verification - OTP (only once) */}
-                      <div className="mt-6 p-5 rounded-2xl border border-neutral-200 bg-white">
-                        <label className="text-xs font-semibold text-neutral-700 mb-1.5 block flex items-center gap-1.5">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16v16H4z" /><path d="M4 7l8 6 8-6" /></svg>
-                          Email for order updates *
-                          {otpVerified && <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">✓ Verified</span>}
-                        </label>
+                      <div className="mt-6 rounded-md border border-gray-200 p-4">
+                        <label className="mb-1.5 block text-[11px] font-medium text-gray-700">Business Email * {otpVerified && <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">Verified</span>}</label>
                         <div className="flex gap-2">
-                          <input
-                            type="email"
-                            value={customerEmail}
-                            disabled={otpVerified}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              // if email changes after verified, reset verification (only once per email)
-                              if (otpVerified && v.trim().toLowerCase() !== customerEmail.trim().toLowerCase()) {
-                                setOtpVerified(false);
-                                setOtpSent(false);
-                                setOtp("");
-                              }
-                              setCustomerEmail(v);
-                              if (emailError) setEmailError("");
-                            }}
-                            onBlur={() => {
-                              const v = customerEmail.trim();
-                              if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) setEmailError("Enter a valid email");
-                            }}
-                            placeholder="you@example.com"
-                            className={`flex-1 h-11 px-4 bg-white border rounded-xl text-sm placeholder:text-neutral-400 focus:outline-none focus:ring-4 transition disabled:bg-neutral-50 disabled:text-neutral-500 ${
-                              emailError ? "border-red-300 focus:border-red-500 focus:ring-red-500/10" : otpVerified ? "border-emerald-300 focus:border-emerald-500 focus:ring-emerald-500/10" : "border-neutral-200 focus:border-neutral-900 focus:ring-neutral-900/5"
-                            }`}
-                          />
-                          {!otpVerified ? (
-                            <button
-                              type="button"
-                              onClick={handleSendOtp}
-                              disabled={sendingOtp || !customerEmail.trim() || !!emailError || (resendTimer > 0)}
-                              className="h-11 px-5 rounded-xl bg-neutral-900 text-white text-sm font-semibold hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed transition whitespace-nowrap inline-flex items-center gap-1.5"
-                            >
-                              {sendingOtp ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : null}
-                              {resendTimer > 0 ? `Resend in ${resendTimer}s` : otpSent ? "Resend OTP" : "Send OTP"}
-                            </button>
-                          ) : (
-                            <span className="h-11 px-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold grid place-items-center">Verified</span>
-                          )}
+                          <input value={customerEmail} disabled={otpVerified} onChange={(e) => { if (otpVerified && e.target.value.trim().toLowerCase() !== customerEmail.trim().toLowerCase()) { setOtpVerified(false); setOtpSent(false); setOtp(""); } setCustomerEmail(e.target.value); if (emailError) setEmailError(""); }} placeholder="you@company.com" className={`h-10 flex-1 rounded-md border bg-white px-3 text-sm focus:outline-none focus:ring-1 ${emailError ? "border-red-300 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-gray-900 focus:ring-gray-900"} disabled:bg-gray-50`} />
+                          {!otpVerified ? <button onClick={handleSendOtp} disabled={sendingOtp || (resendTimer > 0)} className="h-10 rounded-md bg-gray-900 px-4 text-xs font-medium text-white hover:bg-black disabled:opacity-50">{sendingOtp ? "..." : resendTimer > 0 ? `${resendTimer}s` : otpSent ? "Resend" : "Send OTP"}</button> : <span className="grid h-10 place-items-center rounded-md border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-700">Verified</span>}
                         </div>
-                        {emailError ? <p className="text-xs text-red-600 mt-1.5">{emailError}</p> : !otpVerified ? <p className="text-[11px] text-neutral-500 mt-1.5">We&apos;ll send a 6-digit OTP to verify — required once per order</p> : <p className="text-[11px] text-emerald-600 mt-1.5">✓ Email verified — you can continue to payment</p>}
+                        {emailError && <p className="mt-1 text-[11px] text-red-600">{emailError}</p>}
                         {otpSent && !otpVerified && (
-                          <div className="mt-4 p-4 rounded-xl bg-neutral-50 border border-neutral-200">
-                            <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">Enter OTP *</label>
-                            <div className="flex gap-2">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                value={otp}
-                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                                placeholder="6-digit code"
-                                className="flex-1 h-11 px-4 bg-white border border-neutral-200 rounded-xl text-sm tracking-[0.3em] text-center font-mono placeholder:tracking-normal focus:outline-none focus:border-neutral-900 focus:ring-4 focus:ring-neutral-900/5"
-                              />
-                              <button
-                                type="button"
-                                onClick={handleVerifyOtp}
-                                disabled={verifyingOtp || otp.length !== 6}
-                                className="h-11 px-6 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition inline-flex items-center gap-1.5"
-                              >
-                                {verifyingOtp ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : null}
-                                Verify
-                              </button>
-                            </div>
-                            <p className="text-[11px] text-neutral-500 mt-2">OTP valid for 5 minutes • Check spam folder</p>
+                          <div className="mt-3 rounded-md bg-gray-50 p-3">
+                            <div className="flex gap-2"><input value={otp} maxLength={6} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="6-digit OTP" className="h-10 flex-1 rounded-md border border-gray-300 bg-white px-3 text-center text-sm tracking-widest focus:border-gray-900 focus:outline-none focus:ring-1 focus:ring-gray-900" /><button onClick={handleVerifyOtp} disabled={verifyingOtp || otp.length !== 6} className="h-10 rounded-md bg-gray-900 px-4 text-xs font-medium text-white hover:bg-black disabled:opacity-50">{verifyingOtp ? "..." : "Verify"}</button></div>
                           </div>
                         )}
                       </div>
@@ -1389,216 +622,65 @@ const Checkout = () => {
               )}
 
               {step === 2 && (
-                <div className="p-6 sm:p-8">
-                  <h2 className="text-lg font-bold text-neutral-900 flex items-center gap-2 mb-6">
-                    <span className="w-8 h-8 rounded-xl bg-neutral-900 text-white grid place-items-center">
-                      <Wallet className="w-4 h-4" />
-                    </span>
-                    Payment Method
-                  </h2>
-                  <div className="space-y-3">
-                    {PAYMENT_METHODS.map((method) => {
-                      const Icon = method.icon;
-                      const selected = paymentMethod === method.value;
+                <div className="p-6">
+                  <h2 className="text-[14px] font-semibold text-gray-900">Payment Method</h2>
+                  <div className="mt-4 space-y-2">
+                    {PAYMENT_METHODS.map((m) => {
+                      const Icon = m.icon; const selected = paymentMethod === m.value;
                       return (
-                        <label
-                          key={method.value}
-                          className={`flex items-center gap-4 p-5 rounded-2xl border-2 cursor-pointer transition ${
-                            selected ? "border-neutral-900 bg-neutral-50" : "border-neutral-200 bg-white hover:border-neutral-300"
-                          }`}
-                        >
-                          <input type="radio" name="payment" checked={selected} onChange={() => setPaymentMethod(method.value)} className="sr-only" />
-                          <div className={`w-11 h-11 rounded-xl grid place-items-center border shrink-0 ${selected ? "bg-neutral-900 text-white border-neutral-900" : "bg-neutral-50 text-neutral-600 border-neutral-200"}`}>
-                            <Icon className="w-5 h-5" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="font-semibold text-neutral-900 text-sm">{method.label}</div>
-                            <div className="text-xs text-neutral-500">{method.desc}</div>
-                          </div>
-                          <div className={`w-5 h-5 rounded-full border-2 grid place-items-center shrink-0 ${selected ? "border-neutral-900 bg-neutral-900" : "border-neutral-300"}`}>
-                            {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </div>
+                        <label key={m.value} className={`flex cursor-pointer items-center gap-3 rounded-md border p-4 ${selected ? "border-gray-900 bg-gray-50" : "border-gray-200 bg-white hover:border-gray-300"}`}>
+                          <input type="radio" checked={selected} onChange={() => setPaymentMethod(m.value)} className="sr-only" />
+                          <div className={`grid h-9 w-9 place-items-center rounded-md border ${selected ? "bg-gray-900 text-white border-gray-900" : "bg-gray-50 text-gray-500 border-gray-200"}`}><Icon className="h-4 w-4" /></div>
+                          <div className="flex-1"><p className="text-[13px] font-medium text-gray-900">{m.label}</p><p className="text-[11px] text-gray-500">{m.desc}</p></div>
+                          <div className={`grid h-4 w-4 place-items-center rounded-full border ${selected ? "border-gray-900 bg-gray-900" : "border-gray-300"}`}>{selected && <div className="h-1.5 w-1.5 rounded-full bg-white" />}</div>
                         </label>
                       );
                     })}
                   </div>
-                  <div className="mt-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex gap-3">
-                    <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <p className="text-xs leading-relaxed text-emerald-800">
-                      <b>100% Secure Payments.</b> {paymentMethod === "COD" ? "Pay with cash when delivered. No online payment needed." : "You will be redirected to Razorpay secure checkout. Cards, UPI & more supported."}
-                    </p>
-                  </div>
+                  <div className="mt-4 rounded-md border border-gray-200 bg-gray-50 p-3 text-[11px] leading-4 text-gray-600"><ShieldCheck className="mb-1 h-4 w-4" />All payments are secured and encrypted. GST invoice provided.</div>
                 </div>
               )}
 
               {step === 3 && (
-                <div className="p-6 sm:p-8">
-                  <h2 className="text-lg font-bold text-neutral-900 mb-6">Review Order</h2>
-                  <div className="grid sm:grid-cols-2 gap-4 mb-6">
-                    <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200">
-                      <div className="text-xs font-semibold tracking-widest uppercase text-neutral-500 flex items-center gap-1.5 mb-2">
-                        <MapPin className="w-3.5 h-3.5" /> Deliver to
-                      </div>
-                      <p className="font-semibold text-neutral-900 text-sm">{effectiveAddress.fullName}</p>
-                      <p className="text-sm text-neutral-600 leading-relaxed mt-1">
-                        {effectiveAddress.phone}
-                        <br />
-                        {effectiveAddress.street}, {effectiveAddress.city}, {effectiveAddress.state} {effectiveAddress.pincode}
-                        <br />
-                        {effectiveAddress.country}
-                      </p>
-                      {hasCoordinates(effectiveAddress) && (
-                        <p className="text-xs text-emerald-700 mt-2 flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Location data included
-                        </p>
-                      )}
-                    </div>
-                    <div className="p-5 rounded-2xl bg-neutral-50 border border-neutral-200">
-                      <div className="text-xs font-semibold tracking-widest uppercase text-neutral-500 flex items-center gap-1.5 mb-2">
-                        <CreditCard className="w-3.5 h-3.5" /> Payment
-                      </div>
-                      <p className="font-semibold text-neutral-900 text-sm">{PAYMENT_METHODS.find((method) => method.value === paymentMethod)?.label}</p>
-                      <p className="text-xs text-neutral-500 mt-1">{paymentMethod === "COD" ? "Pay with cash when delivered" : "Pay securely via Razorpay"}</p>
-                      <div className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-white border">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Buyer protection
-                      </div>
-                    </div>
+                <div className="p-6">
+                  <h2 className="text-[14px] font-semibold text-gray-900">Review Order</h2>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-md border border-gray-200 bg-gray-50 p-4"><p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">Ship to</p><p className="mt-2 text-[13px] font-medium text-gray-900">{effectiveAddress.fullName}</p><p className="mt-1 text-[12px] leading-4 text-gray-600">{effectiveAddress.street}, {effectiveAddress.city}, {effectiveAddress.state} {effectiveAddress.pincode}<br />{effectiveAddress.phone}</p></div>
+                    <div className="rounded-md border border-gray-200 bg-white p-4"><p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">Payment</p><p className="mt-2 text-[13px] font-medium text-gray-900">{PAYMENT_METHODS.find((m) => m.value === paymentMethod)?.label}</p><p className="mt-1 text-[11px] text-gray-500">{paymentMethod === "COD" ? "Cash on delivery" : "Razorpay Secure"}</p></div>
                   </div>
-                  {cart.length === 0 ? (
-                    <p className="text-sm text-neutral-500 py-8 text-center border-2 border-dashed rounded-2xl">No products in cart.</p>
-                  ) : (
-                    <div className="rounded-2xl border border-neutral-200 overflow-hidden divide-y">
-                      {cart.map((item) => (
-                        <div key={item._id} className="flex items-center gap-4 p-4">
-                          <img src={item.images?.[0]?.url || "https://via.placeholder.com/100?text=No+Image"} alt={item.name} className="w-14 h-14 rounded-xl border object-cover bg-neutral-50 shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-neutral-900 text-sm truncate">{item.name}</p>
-                            <p className="text-xs text-neutral-500">Qty {item.qty} × {formatPrice(item.price)}</p>
-                          </div>
-                          <p className="font-bold text-neutral-900 text-sm">{formatPrice(item.price * item.qty)}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <div className="mt-4 divide-y divide-gray-100 rounded-md border border-gray-200">
+                    {cart.map((i) => (<div key={i._id} className="flex items-center gap-3 p-3"><img src={i.images?.[0]?.url || "https://via.placeholder.com/100"} alt={i.name} className="h-12 w-12 rounded-md border border-gray-200 bg-gray-50 object-cover" /><div className="min-w-0 flex-1"><p className="truncate text-[13px] font-medium text-gray-900">{i.name}</p><p className="text-[11px] text-gray-500">Qty {i.qty} × {formatPrice(i.price)}</p></div><p className="text-[13px] font-medium">{formatPrice(i.price * i.qty)}</p></div>))}
+                  </div>
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-4 px-6 sm:px-8 py-5 bg-neutral-50 border-t border-neutral-200">
-                <button
-                  type="button"
-                  onClick={() => goToStep(Math.max(1, step - 1))}
-                  disabled={step === 1}
-                  className="inline-flex items-center gap-1.5 h-11 px-6 rounded-full border border-neutral-200 bg-white font-medium text-sm disabled:opacity-40 hover:bg-neutral-50 transition"
-                >
-                  <ChevronLeft className="w-4 h-4" /> Back
-                </button>
-                <button
-                  type="button"
-                  onClick={() => (step < 3 ? goNext() : placeOrder())}
-                  disabled={placing || (step === 3 && cart.length === 0) || cartLoading}
-                  className="inline-flex items-center gap-2 h-11 px-8 rounded-full bg-neutral-900 text-white font-semibold text-sm hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg"
-                >
-                  {placing ? (
-                    <>
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      {paymentMethod === "COD" ? "Placing..." : "Opening Razorpay..."}
-                    </>
-                  ) : step === 3 ? (
-                    <>{paymentMethod === "COD" ? "Place Order" : "Pay with Razorpay"} <ChevronRight className="w-4 h-4" /></>
-                  ) : (
-                    <>
-                      Continue <ChevronRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+              <div className="flex items-center justify-between border-t border-gray-200 bg-gray-50 px-6 py-4">
+                <button onClick={() => goToStep(Math.max(1, step - 1))} disabled={step === 1} className="inline-flex h-9 items-center gap-1 rounded-md border border-gray-200 bg-white px-4 text-sm font-medium hover:bg-gray-50 disabled:opacity-40"><ChevronLeft className="h-4 w-4" />Back</button>
+                <button onClick={() => (step < 3 ? goNext() : placeOrder())} disabled={placing || (step === 3 && cart.length === 0) || cartLoading} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-gray-900 px-5 text-sm font-medium text-white hover:bg-black disabled:opacity-50">{placing ? <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />{paymentMethod === "COD" ? "Placing..." : "Opening..."}</> : step === 3 ? <>{paymentMethod === "COD" ? "Place Order" : "Pay Now"}<ChevronRight className="h-4 w-4" /></> : <>Continue<ChevronRight className="h-4 w-4" /></>}</button>
               </div>
             </div>
 
-            <div className="lg:sticky lg:top-24 space-y-4">
-              <div className="bg-white rounded-[24px] border border-neutral-200 shadow-sm overflow-hidden">
-                <div className="px-6 py-5 border-b border-neutral-100">
-                  <h2 className="font-bold text-neutral-900 flex items-center gap-2">
-                    <ShoppingBag className="w-4 h-4" /> Order Summary
-                  </h2>
-                  <p className="text-xs text-neutral-500 mt-1">{cart.length} items • Free delivery</p>
+            <div className="space-y-3 lg:sticky lg:top-20">
+              <div className="rounded-lg border border-gray-200 bg-white">
+                <div className="border-b border-gray-200 px-5 py-3"><h2 className="text-[13px] font-semibold text-gray-900">Order Summary</h2><p className="text-[11px] text-gray-500">{cart.length} items</p></div>
+                <div className="max-h-[300px] space-y-3 overflow-y-auto px-5 py-4">
+                  {cartLoading ? <div className="space-y-2">{[1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-md bg-gray-50" />)}</div> : cartError ? <p className="rounded-md border border-red-200 bg-red-50 p-2 text-[12px] text-red-700">{cartError}</p> : cart.map((i) => (<div key={i._id} className="flex gap-3"><img src={i.images?.[0]?.url || "https://via.placeholder.com/100"} alt={i.name} className="h-10 w-10 rounded-md border border-gray-200 bg-gray-50 object-cover" /><div className="min-w-0 flex-1"><p className="truncate text-[12px] font-medium text-gray-900">{i.name}</p><p className="text-[11px] text-gray-500">Qty {i.qty}</p></div><span className="text-[12px] font-medium">{formatPrice(i.price * i.qty)}</span></div>))}
                 </div>
-                <div className="px-6 py-5 space-y-4 max-h-[340px] overflow-y-auto">
-                  {cartLoading ? (
-                    <div className="space-y-3">
-                      {[1, 2, 3].map((item) => (
-                        <div key={item} className="flex gap-3 animate-pulse">
-                          <div className="w-12 h-12 rounded-xl bg-neutral-100" />
-                          <div className="flex-1 space-y-2">
-                            <div className="h-3 bg-neutral-100 rounded w-3/4" />
-                            <div className="h-3 bg-neutral-100 rounded w-1/2" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : cartError ? (
-                    <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">{cartError}</p>
-                  ) : cart.length === 0 ? (
-                    <p className="text-sm text-neutral-500 text-center py-6">Your cart is empty</p>
-                  ) : (
-                    cart.map((item) => (
-                      <div key={item._id} className="flex gap-3">
-                        <img src={item.images?.[0]?.url || "https://via.placeholder.com/100?text=No+Image"} alt={item.name} className="w-12 h-12 rounded-xl border object-cover bg-neutral-50 shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-neutral-900 truncate">{item.name}</p>
-                          <p className="text-xs text-neutral-500">Qty {item.qty}</p>
-                        </div>
-                        <span className="text-sm font-semibold text-neutral-900">{formatPrice(item.price * item.qty)}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-                <div className="px-6 py-5 bg-neutral-50 border-t border-neutral-200 space-y-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-neutral-500">Subtotal</span>
-                    <span className="font-medium text-neutral-900">{formatPrice(total)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-neutral-500">Shipping</span>
-                    <span className="font-semibold text-emerald-600">Free</span>
-                  </div>
-                  <div className="h-px bg-neutral-200" />
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-neutral-900">Total</span>
-                    <span className="text-xl font-bold text-neutral-900">{formatPrice(total)}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-neutral-500 pt-1">
-                    <Truck className="w-3.5 h-3.5" /> Free delivery <ShieldCheck className="w-3.5 h-3.5" /> Secure checkout
-                  </div>
-                  {paymentMethod !== "COD" && (
-                    <p className="text-[11px] text-neutral-500 text-center pt-2 border-t border-neutral-200 mt-3">Secure payment via Razorpay • UPI, Cards, NetBanking</p>
-                  )}
+                <div className="border-t border-gray-200 bg-gray-50 px-5 py-4 text-[12px]">
+                  <div className="flex justify-between py-1"><span className="text-gray-600">Subtotal</span><span className="font-medium text-gray-900">{formatPrice(total)}</span></div>
+                  <div className="flex justify-between py-1"><span className="text-gray-600">Shipping</span><span className="font-medium text-emerald-700">Free</span></div>
+                  <div className="my-2 h-px bg-gray-200" />
+                  <div className="flex justify-between"><span className="text-[13px] font-semibold text-gray-900">Total</span><span className="text-[14px] font-semibold text-gray-900">{formatPrice(total)}</span></div>
+                  <div className="mt-3 flex items-center gap-2 text-[11px] text-gray-500"><Truck className="h-3.5 w-3.5" />Free delivery <ShieldCheck className="ml-2 h-3.5 w-3.5" />Secure</div>
                 </div>
               </div>
-              <div className="hidden lg:flex items-center justify-center gap-2 text-xs text-neutral-500">
-                <Package className="w-3.5 h-3.5" /> Need help? <a href="#" className="underline font-medium">Contact support</a>
-              </div>
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-gray-500"><Package className="h-3.5 w-3.5" />Questions? <span className="font-medium underline">Contact support</span></div>
             </div>
           </div>
         </div>
       </main>
 
-      <AddressModal
-        open={addressModalOpen}
-        onClose={closeAddressModal}
-        address={address}
-        setAddress={setAddress}
-        errors={errors}
-        setErrors={setErrors}
-        onSave={handleSaveAddress}
-        saving={savingEdit}
-        isEdit={Boolean(editingId)}
-      />
-
-      <style>{`
-        @keyframes slideUp { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-        .custom-location-marker { background: transparent !important; border: none !important; }
-        .leaflet-container { font-family: inherit; }
-      `}</style>
+      <AddressModal open={addressModalOpen} onClose={closeAddressModal} address={address} setAddress={setAddress} errors={errors} setErrors={setErrors} onSave={handleSaveAddress} saving={savingEdit} isEdit={Boolean(editingId)} />
     </>
   );
 };
