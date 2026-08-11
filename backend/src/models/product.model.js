@@ -63,14 +63,14 @@ const productSchema = new mongoose.Schema(
   },
 ],
 
-    ratingAvg: {
+    rating: {
       type: Number,
       default: 0,
       min: 0,
       max: 5,
     },
 
-    ratingCount: {
+    count: {
       type: Number,
       default: 0,
       min: 0,
