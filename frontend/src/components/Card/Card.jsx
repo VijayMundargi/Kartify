@@ -1,124 +1,348 @@
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Heart } from "lucide-react";
+import {
+  ArrowUpRight,
+  BadgeCheck,
+  Heart,
+  Loader2,
+  ShoppingBag,
+  Star,
+} from "lucide-react";
 import toast from "react-hot-toast";
+
 import API from "../../api/axios.js";
 import { useWishlist } from "../pages/home/wishlist/WishlistContext.jsx";
 
-const STOCK = { LOW: 4, HEALTHY: 6 };
+const STOCK = {
+  LOW: 4,
+  HEALTHY: 6,
+};
 
-function getStockMeta(stock = 0) {
-  if (stock === 0) return { label: "Out of Stock", dot: "bg-gray-400", text: "text-gray-500", border: "border-gray-200 bg-gray-50" };
-  if (stock > STOCK.HEALTHY) return { label: `In Stock • ${stock} units`, dot: "bg-emerald-500", text: "text-emerald-700", border: "border-emerald-200 bg-emerald-50" };
-  if (stock >= STOCK.LOW) return { label: `Low Stock • ${stock}`, dot: "bg-amber-500", text: "text-amber-700", border: "border-amber-200 bg-amber-50" };
-  return { label: `Only ${stock} left`, dot: "bg-red-500", text: "text-red-700", border: "border-red-200 bg-red-50" };
+const PLACEHOLDER_IMAGE = "/placeholder.png";
+
+const formatPrice = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN")}`;
+
+const getProductPrice = (product) => {
+  const regularPrice = Number(product?.price || 0);
+  const discountPrice = Number(product?.discountPrice || 0);
+  const hasDiscount = discountPrice > 0 && discountPrice < regularPrice;
+
+  return {
+    currentPrice: hasDiscount ? discountPrice : regularPrice,
+    regularPrice,
+    hasDiscount,
+    discountPercent: hasDiscount
+      ? Math.round(((regularPrice - discountPrice) / regularPrice) * 100)
+      : 0,
+  };
+};
+
+function getStockMeta(stockValue = 0) {
+  const stock = Number(stockValue || 0);
+
+  if (stock <= 0) {
+    return {
+      label: "Out of stock",
+      dot: "bg-slate-500",
+      classes: "border-slate-200 bg-white/95 text-slate-600",
+    };
+  }
+
+  if (stock > STOCK.HEALTHY) {
+    return {
+      label: `${stock} in stock`,
+      dot: "bg-emerald-500",
+      classes: "border-emerald-200 bg-emerald-50/95 text-emerald-700",
+    };
+  }
+
+  if (stock >= STOCK.LOW) {
+    return {
+      label: `Low stock • ${stock}`,
+      dot: "bg-amber-500",
+      classes: "border-amber-200 bg-amber-50/95 text-amber-700",
+    };
+  }
+
+  return {
+    label: `Only ${stock} left`,
+    dot: "bg-red-500",
+    classes: "border-red-200 bg-red-50/95 text-red-700",
+  };
+}
+
+function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+}
+
+function Spinner({ dark = false }) {
+  return (
+    <Loader2
+      className={`h-4 w-4 animate-spin ${
+        dark ? "text-slate-900" : "text-white"
+      }`}
+      aria-hidden="true"
+    />
+  );
 }
 
 export default function Card({ product }) {
   const navigate = useNavigate();
   const { isWishlisted, toggleWishlist } = useWishlist();
-  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const token = localStorage.getItem("token");
-  let user = null;
-  try { user = JSON.parse(localStorage.getItem("user") || "null"); } catch { user = null; }
+  const user = getStoredUser();
   const isAdmin = user?.role === "admin";
   const productId = product?._id;
-  const isOutOfStock = (product?.stock ?? 0) === 0;
-
-  const stock = useMemo(() => getStockMeta(product?.stock ?? 0), [product?.stock]);
+  const stockCount = Number(product?.stock || 0);
+  const isOutOfStock = stockCount <= 0;
   const wishlisted = isWishlisted(productId);
 
-  const handleWishlist = async (e) => {
-    e.preventDefault(); e.stopPropagation();
-    if (!token) { toast.error("Please sign in to save items"); navigate("/login"); return; }
-    if (!productId || wishlistLoading) return;
+  const stock = useMemo(
+    () => getStockMeta(stockCount),
+    [stockCount],
+  );
+  const pricing = useMemo(() => getProductPrice(product), [product]);
+
+  if (!product || !productId) return null;
+
+  const openProduct = () => navigate(`/product/${productId}`);
+
+  const handleWishlist = async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (!token) {
+      toast.error("Please sign in to manage your wishlist.");
+      navigate("/login");
+      return;
+    }
+
+    if (wishlistLoading) return;
+
     try {
       setWishlistLoading(true);
-      const { data } = await API.put(`/wishlist/${productId}`);
-      const newState = data?.isWishlisted ?? !wishlisted;
-      // keep local context in sync
-      if (newState !== wishlisted) await toggleWishlist(productId);
-      toast.success(newState ? "Saved to wishlist" : "Removed from wishlist");
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to update wishlist");
-    } finally { setWishlistLoading(false); }
+
+      // WishlistContext owns the API call and local state update.
+      // Calling API.put here as well would toggle the product twice.
+      const nextState = await toggleWishlist(productId);
+      toast.success(
+        nextState ? "Saved to wishlist" : "Removed from wishlist",
+      );
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Failed to update your wishlist.",
+      );
+    } finally {
+      setWishlistLoading(false);
+    }
   };
 
-  const handleAddToCart = async (e) => {
-    e.preventDefault(); e.stopPropagation();
-    if (!token) { toast.error("Please sign in"); navigate("/login"); return; }
+  const handleAddToCart = async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (!token) {
+      toast.error("Please sign in to add products to your cart.");
+      navigate("/login");
+      return;
+    }
+
+    if (isOutOfStock || adding) return;
+
     try {
       setAdding(true);
-      const { data } = await API.post("/cart/add", { productId, quantity: 1 });
-      toast.success(data?.message || "Added to cart");
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to add to cart");
-    } finally { setAdding(false); }
+      const { data } = await API.post("/cart/add", {
+        productId,
+        quantity: 1,
+      });
+      window.dispatchEvent(new Event("cart-updated"));
+      toast.success(data?.message || "Added to cart.");
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Failed to add the product to cart.",
+      );
+    } finally {
+      setAdding(false);
+    }
   };
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white transition hover:shadow-sm">
-      <div className="relative aspect-[4/3] bg-gray-50">
-        {!imgLoaded && <div className="absolute inset-0 animate-pulse bg-gray-100" />}
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1.5 hover:border-slate-300 hover:shadow-xl hover:shadow-slate-900/10">
+
+      <div
+        onClick={openProduct}
+        className="relative aspect-[4/3] cursor-pointer overflow-hidden bg-slate-50"
+      >
+        {!imageLoaded && !imageFailed && (
+          <div className="absolute inset-0 animate-pulse bg-slate-100" />
+        )}
+
         <img
-          src={product?.images?.[0]?.url || "/placeholder.png"}
-          alt={product?.name || "Product"}
+          src={
+            imageFailed
+              ? PLACEHOLDER_IMAGE
+              : product.images?.[0]?.url || PLACEHOLDER_IMAGE
+          }
+          alt={product.name || "Product"}
           loading="lazy"
-          onLoad={() => setImgLoaded(true)}
-          className={`h-full w-full object-cover transition-opacity duration-300 ${imgLoaded ? "opacity-100" : "opacity-0"}`}
+          onLoad={() => setImageLoaded(true)}
+          onError={() => {
+            setImageFailed(true);
+            setImageLoaded(true);
+          }}
+          className={`h-full w-full object-cover transition duration-500 group-hover:scale-[1.06] ${
+            imageLoaded ? "opacity-100" : "opacity-0"
+          }`}
         />
-        {/* Top bar: stock + wishlist */}
-        <div className="absolute left-0 top-0 flex w-full items-center justify-between p-2.5">
-          <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium ${stock.border} ${stock.text}`}>
+
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent opacity-0 transition duration-300 group-hover:opacity-100" />
+
+        <div className="absolute left-3 top-3 flex max-w-[calc(100%-4rem)] flex-wrap gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold shadow-sm backdrop-blur ${stock.classes}`}
+          >
             <span className={`h-1.5 w-1.5 rounded-full ${stock.dot}`} />
             {stock.label}
           </span>
-          {!isAdmin && (
-            <button
-              type="button"
-              onClick={handleWishlist}
-              disabled={wishlistLoading}
-              aria-label={wishlisted ? "Remove from wishlist" : "Save"}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-gray-200 bg-white shadow-sm hover:bg-gray-50 disabled:opacity-50"
-            >
-              {wishlistLoading ? (
-                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
-              ) : (
-                <Heart className={`h-4 w-4 ${wishlisted ? "fill-gray-900 text-gray-900" : "text-gray-500"}`} />
-              )}
-            </button>
+
+          {pricing.hasDiscount && (
+            <span className="rounded-full border border-emerald-200 bg-emerald-50/95 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 shadow-sm backdrop-blur">
+              {pricing.discountPercent}% off
+            </span>
           )}
+        </div>
+
+        {!isAdmin && (
+          <button
+            type="button"
+            onClick={handleWishlist}
+            disabled={wishlistLoading}
+            aria-label={
+              wishlisted ? "Remove from wishlist" : "Save to wishlist"
+            }
+            className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-xl border border-white/60 bg-white/95 text-slate-500 shadow-lg backdrop-blur transition hover:bg-red-50 hover:text-red-500 focus:outline-none focus:ring-4 focus:ring-white/40 disabled:opacity-50"
+          >
+            {wishlistLoading ? (
+              <Spinner dark />
+            ) : (
+              <Heart
+                className={`h-4 w-4 ${
+                  wishlisted
+                    ? "fill-red-500 text-red-500"
+                    : "text-slate-500"
+                }`}
+              />
+            )}
+          </button>
+        )}
+
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 translate-y-2 opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+          <span className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-white/95 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur">
+            View product details
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </span>
         </div>
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        <h3 className="line-clamp-1 text-[14px] font-semibold text-gray-900">{product?.name}</h3>
-        <p className="mt-1 line-clamp-2 min-h-[36px] text-[13px] leading-5 text-gray-500">{product?.description}</p>
-
-        <div className="mt-3 flex items-baseline justify-between">
-          <span className="text-[16px] font-semibold tracking-tight text-gray-900">₹{Number(product?.price || 0).toLocaleString("en-IN")}</span>
-          <span className="text-[11px] text-gray-500">{product?.category}</span>
+        <div className="flex items-center justify-between gap-3">
+          <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+            {product.category || "General"}
+          </p>
+          {product.verified && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-emerald-700">
+              <BadgeCheck className="h-3.5 w-3.5" />
+              Verified
+            </span>
+          )}
         </div>
 
-        <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            disabled={isOutOfStock || adding}
-            className="inline-flex h-9 items-center justify-center rounded-md bg-gray-900 px-4 text-sm font-medium text-white hover:bg-black disabled:bg-gray-200 disabled:text-gray-500"
-          >
-            {adding ? "Adding..." : isOutOfStock ? "Out of Stock" : "Add to Cart"}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/product/${productId}`)}
-            className="inline-flex h-9 items-center justify-center rounded-md border border-gray-200 bg-white px-3 text-sm font-medium hover:bg-gray-50"
-          >
-            View
-          </button>
+        <button
+          type="button"
+          onClick={openProduct}
+          className="mt-1.5 line-clamp-1 text-left text-sm font-semibold text-slate-950 transition hover:text-indigo-700"
+        >
+          {product.name}
+        </button>
+        <p className="mt-1 line-clamp-2 min-h-10 text-xs leading-5 text-slate-500">
+          {product.description || "Business-ready product from Kartify."}
+        </p>
+
+        <div className="mt-3 flex items-center gap-1.5">
+          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+          <span className="text-xs font-semibold text-slate-700">
+            {Number(product.rating || 0).toFixed(1)}
+          </span>
+          <span className="text-[11px] text-slate-400">
+            ({Number(product.count || 0)})
+          </span>
+        </div>
+
+        <div className="mt-auto pt-4">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-baseline gap-1.5">
+                <span className="text-lg font-semibold tracking-tight text-slate-950">
+                  {formatPrice(pricing.currentPrice)}
+                </span>
+                {pricing.hasDiscount && (
+                  <span className="text-xs text-slate-400 line-through">
+                    {formatPrice(pricing.regularPrice)}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[10px] text-slate-400">
+                GST invoice available
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-[1fr_auto] gap-2 border-t border-slate-100 pt-4">
+            {isAdmin ? (
+              <button
+                type="button"
+                onClick={openProduct}
+                className="col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
+              >
+                View product
+                <ArrowUpRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  disabled={isOutOfStock || adding}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-900/10 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                >
+                  {adding ? <Spinner /> : <ShoppingBag className="h-4 w-4" />}
+                  {adding
+                    ? "Adding"
+                    : isOutOfStock
+                      ? "Out of stock"
+                      : "Add to cart"}
+                </button>
+                <button
+                  type="button"
+                  onClick={openProduct}
+                  className="grid h-10 w-10 place-items-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-950"
+                  aria-label={`View ${product.name}`}
+                >
+                  <ArrowUpRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </article>
