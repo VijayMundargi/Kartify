@@ -28,6 +28,7 @@ import Wishlist from "./pages/home/wishlist/Wishlist";
 
 // Others
 import NotFound from "./pages/notfound/NotFound";
+import Settings from "./pages/auth/settings/Settings";
 
 function App() {
   return (
@@ -156,6 +157,8 @@ function App() {
   path="/wishlist"
   element={<Wishlist />}
 />
+
+<Route path="/profile" element={<Settings />}  />
 
       {/* ========================= */}
       {/* 404 */}

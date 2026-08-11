@@ -2,6 +2,8 @@ import express, { urlencoded } from 'express'
 import errorMiddleware from './middlewares/error.middleware.js';
 import authRoute from './routes/auth.route.js';
 import cors from "cors"
+import helmet from "helmet"
+import mongoSanitize from "express-mongo-sanitize";
 const app = express();
 
 
@@ -12,6 +14,9 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions))
+app.use(helmet());
+
+
 
 app.use(express.json())
 app.use(express.urlencoded({extended: true}))
@@ -37,6 +42,14 @@ app.use("/api/payment", paymentRoutes);
 
 import emailVerificationRoutes from "./routes/emailVerification.routes.js";
 app.use("/api/email-verification",emailVerificationRoutes);
+
+import settingsRoutes from "./routes/settings.routes.js";
+
+app.use("/api/settings", settingsRoutes);
+
+import reviewRoutes from "./routes/review.routes.js";
+
+app.use("/api/reviews", reviewRoutes);
 
 
 app.use(errorMiddleware);
