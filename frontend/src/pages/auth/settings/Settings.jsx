@@ -3,14 +3,17 @@ import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   AlertTriangle,
+  Building2,
   Check,
   ChevronRight,
   Eye,
   EyeOff,
+  Fingerprint,
   KeyRound,
   Loader2,
   LockKeyhole,
   Mail,
+  Settings2,
   ShieldCheck,
   Trash2,
   User,
@@ -98,10 +101,11 @@ function PasswordField({ label, value, onChange, placeholder, autoComplete }) {
   );
 }
 
-function SectionCard({ icon: Icon, title, description, badge, children, danger = false }) {
+function SectionCard({ id, icon: Icon, title, description, badge, children, danger = false }) {
   return (
     <section
-      className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+      id={id}
+      className={`settings-card scroll-mt-32 overflow-hidden rounded-2xl border bg-white shadow-sm ${
         danger ? "border-red-200" : "border-slate-200"
       }`}
     >
@@ -299,7 +303,7 @@ function DeleteAccountModal({ open, onClose, onConfirm, loading, email, flow, pa
         className="absolute inset-0 cursor-default bg-slate-950/55 backdrop-blur-sm"
       />
 
-      <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20">
+      <div className="settings-modal relative w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20">
         <div className="border-b border-slate-200 px-6 py-5">
           <button
             type="button"
@@ -569,6 +573,55 @@ export default function Settings() {
     deleteOtp.reset();
   }, [deleting, deleteOtp.reset]);
 
+  const handleSendDeleteOtp = async () => {
+    try {
+      deleteOtp.setSending(true);
+
+      const response = await API.post("/email-verification/send-otp", {
+        purpose: "DELETE_ACCOUNT",
+      });
+
+      deleteOtp.markSent();
+      toast.success(
+        response.data?.message || `Verification code sent to ${registeredEmail}`,
+      );
+    } catch (error) {
+      toast.error(
+        getErrorMessage(error, "Unable to send the verification code."),
+      );
+    } finally {
+      deleteOtp.setSending(false);
+    }
+  };
+
+  const handleVerifyDeleteOtp = async () => {
+    if (deleteOtp.otp.length !== OTP_LENGTH) {
+      toast.error("Enter the complete six-digit verification code.");
+      return;
+    }
+
+    try {
+      deleteOtp.setVerifying(true);
+
+      await API.post("/email-verification/verify-otp", {
+        otp: deleteOtp.otp,
+        purpose: "DELETE_ACCOUNT",
+      });
+
+      deleteOtp.setVerified(true);
+      toast.success("Identity successfully verified.");
+    } catch (error) {
+      toast.error(
+        getErrorMessage(
+          error,
+          "The verification code is invalid or has expired.",
+        ),
+      );
+    } finally {
+      deleteOtp.setVerifying(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (!deletePassword) return toast.error("Enter your account password.");
     if (!deleteOtp.verified) return toast.error("Verify your email before deleting the account.");
@@ -788,20 +841,8 @@ export default function Settings() {
         flow={deleteOtp}
         password={deletePassword}
         setPassword={setDeletePassword}
-        onSendOtp={() =>
-          sendOtp({
-            email: registeredEmail,
-            purpose: OTP_PURPOSE.ACCOUNT_DELETE,
-            flow: deleteOtp,
-          })
-        }
-        onVerifyOtp={() =>
-          verifyOtp({
-            email: registeredEmail,
-            purpose: OTP_PURPOSE.ACCOUNT_DELETE,
-            flow: deleteOtp,
-          })
-        }
+        onSendOtp={handleSendDeleteOtp}
+        onVerifyOtp={handleVerifyDeleteOtp}
       />
     </>
   );

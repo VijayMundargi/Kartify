@@ -1,15 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Heart, Minus, Plus, Search, Star, X } from "lucide-react";
+import {
+  BadgeCheck,
+  Boxes,
+  ChevronDown,
+  Heart,
+  Minus,
+  PackageCheck,
+  Plus,
+  ReceiptText,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Truck,
+  X,
+} from "lucide-react";
 
 import Navbar from "../../../components/navbar/Navbar.jsx";
 import API from "../../../api/axios.js";
 import { useWishlist } from "../wishlist/WishlistContext.jsx";
 import ProductReviews from "../review/ProductReviews.jsx";
+import Pagination from "./Pagination.jsx";
 
 const PLACEHOLDER_IMAGE =
   "https://via.placeholder.com/800x600?text=No+Image";
+const PRODUCTS_PER_PAGE = 12;
 
 const formatPrice = (value) =>
   `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -78,15 +95,21 @@ function ProductCard({ product, onQuickView }) {
   return (
     <article
       onClick={() => onQuickView(product)}
-      className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+      className="catalog-card group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-slate-300"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-50">
         <img
           src={product.images?.[0]?.url || PLACEHOLDER_IMAGE}
           alt={product.name}
           loading="lazy"
-          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.06]"
         />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/35 via-transparent to-transparent opacity-0 transition duration-300 group-hover:opacity-100" />
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 translate-y-2 opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+          <span className="flex h-9 items-center justify-center rounded-lg bg-white/95 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur">
+            View product details
+          </span>
+        </div>
 
         <div className="absolute left-0 top-0 flex w-full items-start justify-between p-2.5">
           <div className="flex flex-wrap gap-1.5">
@@ -207,15 +230,31 @@ export default function Shop() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => {
+    const pendingSearch = sessionStorage.getItem("catalog-search") || "";
+    sessionStorage.removeItem("catalog-search");
+    return pendingSearch;
+  });
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
+  const [currentPage, setCurrentPage] = useState(1);
   const [wishlistLoadingModal, setWishlistLoadingModal] = useState(false);
 
   const { isWishlisted, toggleWishlist } = useWishlist();
   const navigate = useNavigate();
   const closeButtonRef = useRef(null);
   const modalRef = useRef(null);
+  const catalogRef = useRef(null);
+
+  useEffect(() => {
+    const handleCatalogSearch = (event) => {
+      setSearchQuery(String(event.detail || ""));
+    };
+
+    window.addEventListener("catalog-search", handleCatalogSearch);
+    return () =>
+      window.removeEventListener("catalog-search", handleCatalogSearch);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -296,6 +335,18 @@ export default function Shop() {
     return ["All", ...Array.from(uniqueCategories)];
   }, [products]);
 
+  const catalogStats = useMemo(
+    () => ({
+      total: products.length,
+      inStock: products.filter((product) => Number(product.stock) > 0).length,
+      discounted: products.filter(
+        (product) => getProductPrice(product).hasDiscount,
+      ).length,
+      reviewed: products.filter((product) => Number(product.count) > 0).length,
+    }),
+    [products],
+  );
+
   const filteredAndSortedProducts = useMemo(() => {
     let result = [...products];
     const query = searchQuery.trim().toLowerCase();
@@ -338,6 +389,34 @@ export default function Shop() {
 
     return result;
   }, [products, searchQuery, selectedCategory, sortBy]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredAndSortedProducts.length / PRODUCTS_PER_PAGE),
+  );
+
+  const currentProducts = useMemo(() => {
+    const startIndex = (currentPage - 1) * PRODUCTS_PER_PAGE;
+    return filteredAndSortedProducts.slice(
+      startIndex,
+      startIndex + PRODUCTS_PER_PAGE,
+    );
+  }, [filteredAndSortedProducts, currentPage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCategory, sortBy]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const handlePageChange = (page) => {
+    setCurrentPage(page);
+    requestAnimationFrame(() => {
+      catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   const clearFilters = () => {
     setSearchQuery("");
@@ -390,6 +469,7 @@ export default function Shop() {
         quantity: requestedQuantity,
       });
       toast.success(data.message || "Added to cart");
+      window.dispatchEvent(new Event("cart-updated"));
       setSelectedProduct(null);
     } catch (error) {
       toast.error(error?.response?.data?.message || "Failed to add to cart.");
@@ -408,26 +488,113 @@ export default function Shop() {
 
   return (
     <>
+      <style>{`
+        @keyframes catalog-enter {
+          from { opacity: 0; transform: translateY(18px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes catalog-modal-enter {
+          from { opacity: 0; transform: translateY(18px) scale(.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes catalog-glow {
+          0%, 100% { transform: translate3d(0,0,0) scale(1); }
+          50% { transform: translate3d(-24px,16px,0) scale(1.08); }
+        }
+        .catalog-grid > * {
+          animation: catalog-enter .55s cubic-bezier(.22,1,.36,1) both;
+        }
+        .catalog-grid > *:nth-child(2) { animation-delay: 45ms; }
+        .catalog-grid > *:nth-child(3) { animation-delay: 90ms; }
+        .catalog-grid > *:nth-child(4) { animation-delay: 135ms; }
+        .catalog-grid > *:nth-child(5) { animation-delay: 180ms; }
+        .catalog-grid > *:nth-child(6) { animation-delay: 225ms; }
+        .catalog-grid > *:nth-child(7) { animation-delay: 270ms; }
+        .catalog-grid > *:nth-child(8) { animation-delay: 315ms; }
+        .catalog-card { transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease; }
+        .catalog-card:hover { transform: translateY(-6px); box-shadow: 0 22px 45px -28px rgba(15,23,42,.45); }
+        .catalog-modal { animation: catalog-modal-enter .35s cubic-bezier(.22,1,.36,1) both; }
+        .catalog-glow { animation: catalog-glow 10s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .catalog-grid > *, .catalog-modal, .catalog-glow { animation: none !important; }
+          .catalog-card { transition: none; }
+        }
+      `}</style>
+
       <Navbar />
 
       <main className="min-h-screen bg-slate-50 pt-16">
-        <div className="border-b border-slate-200 bg-white">
-          <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+        <section className="relative overflow-hidden border-b border-slate-800 bg-slate-950 text-white">
+          <div className="catalog-glow absolute -right-28 -top-40 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl" />
+          <div
+            className="absolute inset-0 opacity-[0.05]"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.7) 1px, transparent 1px)",
+              backgroundSize: "44px 44px",
+            }}
+          />
+
+          <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
               <span>Home</span>
-              <span>/</span>
-              <span className="font-medium text-slate-700">Catalog</span>
+              <ChevronDown className="h-3 w-3 -rotate-90" />
+              <span className="font-medium text-slate-300">Catalog</span>
             </div>
-            <div className="mt-3">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
-                Product catalog
-              </h1>
-              <p className="mt-1.5 text-sm text-slate-500">
-                {filteredAndSortedProducts.length} products • Business pricing • GST invoices
-              </p>
+
+            <div className="mt-4 flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-2xl">
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300 backdrop-blur">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                  Kartify business catalog
+                </div>
+                <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+                  Products for modern purchasing
+                </h1>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
+                  Compare transparent pricing, check live availability, review verified feedback, and purchase through secure checkout.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:min-w-[500px]">
+                {[
+                  [Boxes, "Products", catalogStats.total],
+                  [PackageCheck, "In stock", catalogStats.inStock],
+                  [BadgeCheck, "Reviewed", catalogStats.reviewed],
+                  [ReceiptText, "Discounted", catalogStats.discounted],
+                ].map(([Icon, label, value]) => (
+                  <div
+                    key={label}
+                    className="rounded-xl border border-white/10 bg-white/[0.06] px-3 py-3 backdrop-blur"
+                  >
+                    <Icon className="h-4 w-4 text-slate-400" />
+                    <p className="mt-2 text-lg font-semibold text-white">
+                      {loading ? "—" : value}
+                    </p>
+                    <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                      {label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/10 pt-5 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                Secure checkout
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Truck className="h-3.5 w-3.5 text-indigo-300" />
+                Order tracking
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <ReceiptText className="h-3.5 w-3.5 text-amber-300" />
+                GST-ready invoices
+              </span>
             </div>
           </div>
-        </div>
+        </section>
 
         <div className="sticky top-16 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:px-8">
@@ -483,7 +650,41 @@ export default function Shop() {
           </div>
         </div>
 
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div
+          ref={catalogRef}
+          className="mx-auto max-w-7xl scroll-mt-36 px-4 py-7 sm:px-6 lg:px-8"
+        >
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                Catalog results
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-slate-950">
+                {searchQuery
+                  ? `Results for “${searchQuery}”`
+                  : selectedCategory !== "All"
+                    ? selectedCategory
+                    : "All products"}
+              </h2>
+            </div>
+            {!loading && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm">
+                  {filteredAndSortedProducts.length} results
+                </span>
+                {(searchQuery || selectedCategory !== "All" || sortBy !== "featured") && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="h-8 rounded-lg px-3 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
           {loading ? (
             <ProductGridSkeleton />
           ) : filteredAndSortedProducts.length === 0 ? (
@@ -504,8 +705,11 @@ export default function Shop() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredAndSortedProducts.map((product) => (
+            <div
+              key={`${currentPage}-${selectedCategory}-${sortBy}-${searchQuery}`}
+              className="catalog-grid grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            >
+              {currentProducts.map((product) => (
                 <ProductCard
                   key={product._id}
                   product={product}
@@ -516,12 +720,19 @@ export default function Shop() {
           )}
 
           {!loading && filteredAndSortedProducts.length > 0 && (
-            <div className="mt-6 flex flex-col gap-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-              <span>
-                Showing {filteredAndSortedProducts.length} of {products.length} products
-              </span>
-              <span>Secure checkout • Net pricing • GST invoice</span>
-            </div>
+            <>
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={handlePageChange}
+                totalItems={filteredAndSortedProducts.length}
+                pageSize={PRODUCTS_PER_PAGE}
+              />
+
+              <div className="mt-3 text-center text-[11px] text-slate-400">
+                Secure checkout • Net pricing • GST invoice
+              </div>
+            </>
           )}
         </div>
       </main>
@@ -540,7 +751,7 @@ export default function Shop() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="product-modal-title"
-            className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20"
+            className="catalog-modal relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/20"
           >
             <button
               ref={closeButtonRef}
